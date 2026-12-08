@@ -42,7 +42,6 @@
   },
   "resolutions": {
     "meow": "9.0.0",
-    "vite-plugin-checker": "0.6.2",
     "libsodium-wrappers": "0.8",
     "@codemirror/state": "6.6.0",
     "@codemirror/view": "6.42.0",
