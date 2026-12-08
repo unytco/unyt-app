@@ -22,10 +22,10 @@ const ENTRIES: [(&str, u64); 5] = [
     (STORE_SIDECARS[1], 1024 * KIB),
 ];
 
-fn entry_limit(name: &str) -> Option<u64> {
+fn entry_limit(name: &[u8]) -> Option<u64> {
     ENTRIES
         .iter()
-        .find(|(entry, _)| *entry == name)
+        .find(|(entry, _)| entry.as_bytes() == name)
         .map(|(_, limit)| *limit)
 }
 
@@ -115,7 +115,7 @@ fn check_entries(archive: &mut Archive) -> Result<(), Refusal> {
         let entry = archive
             .by_index_raw(index)
             .map_err(|_| not_a_backup("an entry that does not read"))?;
-        let Some(limit) = entry_limit(entry.name()) else {
+        let Some(limit) = entry_limit(entry.name_raw()) else {
             return Err(not_a_backup("an unknown entry"));
         };
         if entry.compression() != zip::CompressionMethod::Stored || entry.encrypted() {
@@ -146,7 +146,7 @@ fn read_files(archive: &mut Archive) -> Result<Vec<KeystoreFile>, Refusal> {
             .map_err(|_| damaged("an entry that does not read"))?;
         let (name, limit) = ENTRIES
             .into_iter()
-            .find(|(name, _)| *name == entry.name())
+            .find(|(name, _)| name.as_bytes() == entry.name_raw())
             .ok_or_else(|| refused(Refusal::NotABackup, "an unknown entry"))?;
         let mut bytes = Vec::new();
         (&mut entry)
