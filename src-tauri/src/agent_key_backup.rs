@@ -200,7 +200,7 @@ pub fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     written
 }
 
-/// The splash window has no process permission, and Android grants it to no window.
+/// The app has no process plugin, so a window quits through this command.
 #[tauri::command]
 pub fn quit_app(app_handle: AppHandle) {
     tracing::info!(target: "unyt::runtime", "quit_app: exiting");

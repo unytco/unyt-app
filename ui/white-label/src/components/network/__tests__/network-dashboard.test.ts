@@ -4,7 +4,7 @@ import { requestClose, inFlight } from "../../../__test-utils__/dialog-driving";
 import { migrationModeService } from "../../../services/migration-mode-service";
 import { iconExists } from "../../../__test-utils__/icon-assets";
 import { encodeNetworkJoiningInfo } from "../../../utils/network-joining-info";
-import { encodeHashToBase64 } from "@holochain/client";
+import { decodeHashFromBase64, encodeHashToBase64 } from "@holochain/client";
 
 const {
   invokeMock,
@@ -80,6 +80,11 @@ const canvasCtxStub: any = new Proxy(
   }
 );
 (globalThis.HTMLCanvasElement.prototype as any).getContext = () => canvasCtxStub;
+
+/** A DNA hash: Holochain's DNA prefix, then 32 bytes of hash and 4 of location. */
+function dnaHash(fill: number): Uint8Array {
+  return new Uint8Array([0x84, 0x2d, 0x24, ...new Array(36).fill(fill)]);
+}
 
 function flush(): Promise<void> {
   return new Promise(r => setTimeout(r, 0));
@@ -209,7 +214,13 @@ describe("network-dashboard: joining and creating by hand", () => {
   ])("%s the + button and the shortcut's Create button", async (_case, url, shown) => {
     invokeMock.mockResolvedValue(url);
     mockedManager.networks.set([
-      { installedAppId: "app-a", displayName: "Alpha Net", networkSeed: "seed-a", enabled: true },
+      {
+        installedAppId: "app-a",
+        displayName: "Alpha Net",
+        networkSeed: "seed-a",
+        enabled: true,
+        originalDnaHash: dnaHash(1),
+      },
     ]);
     const home = await mount({ isHomePage: true });
     const welcome = await mount({ isFirstLaunch: true });
@@ -244,12 +255,14 @@ describe("network-dashboard — home-page mode", () => {
     displayName: "Alpha Net",
     networkSeed: "seed-alpha",
     enabled: true,
+    originalDnaHash: dnaHash(1),
   };
   const netB = {
     installedAppId: "app-b",
     displayName: "Beta Net",
     networkSeed: "seed-beta",
     enabled: false,
+    originalDnaHash: dnaHash(2),
   };
 
   it("networks=[] → onboarding flow (not the old inline box); a signal update re-renders into the grid", async () => {
@@ -385,6 +398,37 @@ describe("network-dashboard — home-page mode", () => {
     }
   });
 
+  it("shows a card's DNA hash, and copies the hash a link names to find that network", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      mockedManager.networks.set([netA, netB]);
+      const el = await mount({ isHomePage: true });
+      const opened: CustomEvent[] = [];
+      el.addEventListener("open-network", (e: CustomEvent) => opened.push(e));
+
+      const line = el.shadowRoot.querySelector(".card-dna") as HTMLElement;
+      expect(line.textContent!.trim()).toBe(`DNA: ${encodeHashToBase64(netA.originalDnaHash)}`);
+
+      line.click();
+      await flush();
+      await el.updateComplete;
+
+      expect(opened).toHaveLength(0);
+      expect(line.textContent!.trim()).toBe(getCopy("copied"));
+      const copied = writeText.mock.calls[0]![0] as string;
+      const { networkManager: manager } = await vi.importActual<
+        typeof import("../../../services/client/network-manager")
+      >("../../../services/client/network-manager");
+      manager.networks.set(mockedManager.networks.get());
+      expect(manager.findByDnaHash(decodeHashFromBase64(copied))).toBe(netA);
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else delete (navigator as any).clipboard;
+    }
+  });
+
   it("renders no disable/enable control on any card (the user-facing action was removed)", async () => {
     // One enabled + one disabled network: neither exposes a disable or enable
     // affordance. Migration is all-or-nothing — there is no strand-a-network path.
@@ -420,12 +464,14 @@ describe("network-dashboard — removing a network from its card", () => {
     displayName: "Alpha Net",
     networkSeed: "seed-alpha",
     enabled: true,
+    originalDnaHash: dnaHash(1),
   };
   const netB = {
     installedAppId: "app-b",
     displayName: "Beta Net",
     networkSeed: "seed-beta",
     enabled: true,
+    originalDnaHash: dnaHash(2),
   };
 
   const removeButtons = (el: any): HTMLButtonElement[] =>
@@ -855,7 +901,13 @@ describe("network-dashboard — home-dashboard onboarding key-flow (Option A)", 
     );
     try {
       mockedManager.networks.set([
-        { installedAppId: "app-a", displayName: "Alpha", networkSeed: "s", enabled: true },
+        {
+          installedAppId: "app-a",
+          displayName: "Alpha",
+          networkSeed: "s",
+          enabled: true,
+          originalDnaHash: dnaHash(1),
+        },
       ]);
       const el = await mount({ isHomePage: true });
       await flush();
@@ -946,7 +998,13 @@ describe("network-dashboard — home-dashboard onboarding key-flow (Option A)", 
 
       // A network appears BEFORE the retry chain finishes → leave the empty state.
       mockedManager.networks.set([
-        { installedAppId: "app-a", displayName: "Alpha", networkSeed: "s", enabled: true },
+        {
+          installedAppId: "app-a",
+          displayName: "Alpha",
+          networkSeed: "s",
+          enabled: true,
+          originalDnaHash: dnaHash(1),
+        },
       ]);
       await el.updateComplete;
       expect(el.shadowRoot.querySelector(".network-grid")).toBeTruthy();
@@ -983,7 +1041,13 @@ describe("network-dashboard — home-dashboard onboarding key-flow (Option A)", 
 
       // A network appears → leave the empty state while the fetch is still in flight.
       mockedManager.networks.set([
-        { installedAppId: "app-a", displayName: "Alpha", networkSeed: "s", enabled: true },
+        {
+          installedAppId: "app-a",
+          displayName: "Alpha",
+          networkSeed: "s",
+          enabled: true,
+          originalDnaHash: dnaHash(1),
+        },
       ]);
       await el.updateComplete;
       expect(el.shadowRoot.querySelector(".network-grid")).toBeTruthy();
@@ -1025,7 +1089,13 @@ describe("network-dashboard — home-dashboard onboarding key-flow (Option A)", 
 
       // Join a network (leave empty) …
       mockedManager.networks.set([
-        { installedAppId: "app-a", displayName: "Alpha", networkSeed: "s", enabled: true },
+        {
+          installedAppId: "app-a",
+          displayName: "Alpha",
+          networkSeed: "s",
+          enabled: true,
+          originalDnaHash: dnaHash(1),
+        },
       ]);
       await el.updateComplete;
       expect(el.shadowRoot.querySelector(".network-grid")).toBeTruthy();
@@ -1173,7 +1243,13 @@ describe("network-dashboard: a join the app was closed during", () => {
     localStorage.removeItem("unyt-pending-join");
     mockedManager.networksKnown = true;
     mockedManager.networks.set([
-      { installedAppId: "app-a", displayName: "Alpha Net", networkSeed: "seed-a", enabled: true },
+      {
+        installedAppId: "app-a",
+        displayName: "Alpha Net",
+        networkSeed: "seed-a",
+        enabled: true,
+        originalDnaHash: dnaHash(1),
+      },
     ]);
     const el = await mount({ isHomePage: true });
     await flush();

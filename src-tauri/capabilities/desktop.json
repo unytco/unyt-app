@@ -4,7 +4,7 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "process:default",
+    "allow-restart-app",
     "http:default",
     "holochain:default",
     {

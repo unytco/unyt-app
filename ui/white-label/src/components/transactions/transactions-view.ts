@@ -12,6 +12,13 @@ import { customElement, property, query, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import page from "page";
 import { connectionService } from "../../services/client/connection-service";
+import {
+  deepLinkService,
+  type LinkHost,
+  type LinkOpening,
+  type OpenLink,
+} from "../../services/deep-link-service";
+import type { AgreementPrefill } from "../../services/deep-link-agreement";
 import { isAlreadyHandled } from "../../services/dht-retry";
 import { migrationModeService } from "../../services/migration-mode-service";
 import { LiveLitElement, type UnytStore } from "../../services/client/signal-store/store";
@@ -25,7 +32,8 @@ import { customStyles } from "../../styles/custom-css";
 import { sharedStyles } from "../../styles/global-css";
 import { UnitDetail } from "../../types/lane";
 import { Transaction } from "../../types/transactions";
-import { IS_CIRCULO_RELEASE, IS_RIDESHARE_RELEASE } from "../../utils/conts";
+import { IS_RIDESHARE_RELEASE } from "../../utils/conts";
+import { agreementsMenu } from "../../utils/agreements-menu";
 import {
   extractErrorMessage,
   isTimeoutError,
@@ -40,12 +48,13 @@ import "./modals/act-on-agreement";
 import "./modals/action-choice";
 import "./modals/agreement-actions";
 import "./modals/propose-transfer";
+import type { TradePrefill } from "./modals/propose-transfer";
 import "./modals/select-structured-transaction";
 import "./modals/structured-transaction";
 import "./modals/transaction-confirmation";
 import "./modals/transaction-view";
 import "./modals/transfer-credits";
-import type { TransferCredits } from "./modals/transfer-credits";
+import type { PayRequestPrefill } from "./modals/transfer-credits";
 import "./modals/transfer-in";
 import "./modals/transfer-out";
 import "./modals/swap-hot-to-hf";
@@ -92,14 +101,14 @@ import "./shared/history-table-v2";
 import type { HistoryTableV2 } from "./shared/history-table-v2";
 import "./shared/watch-table-v2";
 import type { WatchTableV2, ClaimableWatchItem } from "./shared/watch-table-v2";
-import { UiMode, showAdvancedFeatures, showDeveloperFeatures } from "../../services/ui-mode";
+import { UiMode, showDeveloperFeatures } from "../../services/ui-mode";
 
 if (IS_RIDESHARE_RELEASE()) {
   fireAndForget(import("../rideshare/rideshare-modal"), "load the rideshare modal");
 }
 
 @customElement("transactions-view")
-export class TransactionsView extends LiveLitElement {
+export class TransactionsView extends LiveLitElement implements LinkHost {
   private _responsive = new ResponsiveController(this);
   private _reserveSwap = new ReserveSwapController(this);
   @property({ type: Number }) uiMode: UiMode = UiMode.Basic;
@@ -119,6 +128,10 @@ export class TransactionsView extends LiveLitElement {
   @state() private _showRideshareModal: boolean = false;
   @state() private _showSwapModal: boolean = false;
   @state() private _currentActOn: ActOnData | null = null;
+  @state() private _payRequestPrefill: PayRequestPrefill | null = null;
+  @state() private _tradePrefill: TradePrefill | null = null;
+  @state() private _agreementPrefill: AgreementPrefill | null = null;
+  @state() private _linkTransaction: Transaction | null = null;
   @state() private _continueToAcceptAll: boolean = false;
   @state() private _showAllActionItems: boolean = false;
   @state() private _showActionable: boolean = true;
@@ -179,7 +192,6 @@ export class TransactionsView extends LiveLitElement {
   @query("#actionable-content") private _actionableContent!: HTMLElement;
   @query("history-table-v2") private _historyTableV2!: HistoryTableV2;
   @query("watch-table-v2") private _watchTableV2!: WatchTableV2;
-  @query("transfer-credits") private _transferCreditsEl!: TransferCredits;
 
   private _unsubV2Refresh: (() => void) | null = null;
   private _unsubWatchV2Refresh: (() => void) | null = null;
@@ -234,7 +246,7 @@ export class TransactionsView extends LiveLitElement {
       ${this._renderSwapButton()}
       <!-- Desktop actions -->
       <div class="actions">
-        ${!IS_CIRCULO_RELEASE() && !IS_RIDESHARE_RELEASE() && showAdvancedFeatures(this.uiMode)
+        ${agreementsMenu(this.uiMode) === "shown"
           ? html`
               <sl-dropdown hoist class="agreements-dropdown" @sl-show=${this._syncDropdownWidth}>
                 <sl-button slot="trigger" variant="secondary" caret>
@@ -310,7 +322,7 @@ export class TransactionsView extends LiveLitElement {
       </div>
       <!-- Mobile dropdown -->
       <div class="mobile-actions">
-        ${!IS_CIRCULO_RELEASE() && !IS_RIDESHARE_RELEASE() && showAdvancedFeatures(this.uiMode)
+        ${agreementsMenu(this.uiMode) === "shown"
           ? html`
               <sl-tooltip hoist content=${getCopy("agreements")} placement="top">
                 <sl-dropdown hoist class="agreements-dropdown">
@@ -1983,6 +1995,7 @@ export class TransactionsView extends LiveLitElement {
       <transaction-view
         .isOpen=${this._showTransactionDialog}
         .transaction=${this._currentInteraction}
+        .fromLink=${this._showsLinkTransaction()}
         .tableType=${this._currentTableType}
         .fromWatchList=${this._fromWatchList}
         .client=${this.client as any}
@@ -1992,6 +2005,7 @@ export class TransactionsView extends LiveLitElement {
         @close-dialog=${() => {
           this._showTransactionDialog = false;
           this._currentInteraction = null;
+          this._linkTransaction = null;
           this._currentTableType = TableType.Action;
           this._fromWatchList = false;
         }}
@@ -2143,8 +2157,9 @@ export class TransactionsView extends LiveLitElement {
       <transfer-credits
         .client=${this.client as any}
         .unytStore=${this.unytStore}
-        .isOpen=${this._showTransferCredits}
         .transactionMode=${this._transferCreditsMode}
+        .prefill=${this._payRequestPrefill}
+        .isOpen=${this._showTransferCredits}
         @transaction-created=${this._handleTransactionCreated}
         @close-dialog=${() => {
           if (!this._showTransferOutModal && !this._showTransferInModal) {
@@ -2164,6 +2179,7 @@ export class TransactionsView extends LiveLitElement {
       ></transfer-credits>
       <propose-transfer
         .client=${this.client as any}
+        .prefill=${this._tradePrefill}
         .isOpen=${this._showProposeTransfer}
         .previousProposalId=${this._currentInteraction?.id || null}
         .originalTransaction=${this._currentInteraction || null}
@@ -2254,6 +2270,7 @@ export class TransactionsView extends LiveLitElement {
       ></agreement-actions>
       <act-on-agreement
         .client=${this.client as any}
+        .prefill=${this._agreementPrefill}
         .isOpen=${this._showActOnAgreement}
         .unytStore=${this.unytStore}
         .currentActOn=${this._currentActOn}
@@ -2526,6 +2543,70 @@ export class TransactionsView extends LiveLitElement {
     this._currentAction = null;
     this._currentTableType = TableType.Action;
     this._fromWatchList = false;
+    this._payRequestPrefill = null;
+    this._tradePrefill = null;
+    this._agreementPrefill = null;
+    this._linkTransaction = null;
+  }
+
+  formOpen(): boolean {
+    return (
+      this._showTransferCredits ||
+      this._showProposeTransfer ||
+      this._showActOnAgreement ||
+      this._showAgreementActions ||
+      this._showSwapModal ||
+      this._showTransferOutModal ||
+      this._showTransferInModal ||
+      this._showStructuredDialog ||
+      this._showRideshareModal
+    );
+  }
+
+  showsLink(): boolean {
+    return (
+      (this._showTransferCredits && this._payRequestPrefill !== null) ||
+      (this._showProposeTransfer && this._tradePrefill !== null) ||
+      (this._showActOnAgreement && this._agreementPrefill !== null) ||
+      (this._showTransactionDialog && this._showsLinkTransaction())
+    );
+  }
+
+  private _showsLinkTransaction(): boolean {
+    return this._linkTransaction !== null && this._currentInteraction === this._linkTransaction;
+  }
+
+  /** Pay, request and trade read their prefill in the update that opens them, so each prefill is
+   * set with its `isOpen`. */
+  openLink(link: OpenLink): LinkOpening {
+    if (this.formOpen()) return "form-open";
+    if (link.form !== "view" && migrationModeService.guardAction()) return "refused";
+    this._showTransactionDialog = false;
+    this._currentInteraction = null;
+    this._currentTableType = TableType.Action;
+    this._fromWatchList = false;
+    switch (link.form) {
+      case "pay":
+      case "request":
+        this._transferCreditsMode = link.form;
+        this._payRequestPrefill = link.prefill;
+        this._showTransferCredits = true;
+        break;
+      case "trade":
+        this._tradePrefill = link.prefill;
+        this._showProposeTransfer = true;
+        break;
+      case "agreement":
+        this._agreementPrefill = link.prefill;
+        this._showActOnAgreement = true;
+        break;
+      case "view":
+        this._linkTransaction = link.transaction;
+        this._currentInteraction = link.transaction;
+        this._showTransactionDialog = true;
+        break;
+    }
+    return "opened";
   }
 
   private async autoProcessTransaction(transaction: Transaction) {
@@ -3193,6 +3274,7 @@ export class TransactionsView extends LiveLitElement {
     super.connectedCallback();
     this._hasConnected = true;
     this._unsubLocale = registerForLocaleRefresh(this);
+    deepLinkService.attach(this);
 
     // Load auto-complete setting
     try {
@@ -3205,9 +3287,6 @@ export class TransactionsView extends LiveLitElement {
 
     // Listen for auto-complete setting changes
     window.addEventListener("auto-complete-changed", this._handleAutoCompleteChanged);
-
-    // Listen for deep-link-initiated transfer requests
-    window.addEventListener("unyt-open-transfer", this._handleOpenTransfer);
 
     this._watchThresholdHandler = () => {
       this._toastMessageVariant = "warning";
@@ -3339,7 +3418,7 @@ export class TransactionsView extends LiveLitElement {
       this._toastTimeout = null;
     }
     window.removeEventListener("auto-complete-changed", this._handleAutoCompleteChanged);
-    window.removeEventListener("unyt-open-transfer", this._handleOpenTransfer);
+    deepLinkService.detach(this);
     if (this._watchThresholdHandler) {
       document.removeEventListener("watch-list-threshold-exceeded", this._watchThresholdHandler);
       this._watchThresholdHandler = null;
@@ -3403,39 +3482,5 @@ export class TransactionsView extends LiveLitElement {
   private _handleAutoCompleteChanged = (e: Event) => {
     const customEvent = e as CustomEvent;
     this._autoCompleteEnabled = customEvent.detail.enabled;
-  };
-
-  /**
-   * Preload the transfer-credits modal from a deep link. Fires in response to
-   * a window-level `unyt-open-transfer` event dispatched by the deep-link
-   * service after it has switched to the correct network.
-   */
-  private _handleOpenTransfer = (e: Event) => {
-    const detail = (e as CustomEvent).detail as {
-      mode: "pay" | "request";
-      to?: string;
-      note?: string;
-      transfers?: Array<{ amount: string; unit: string }>;
-    };
-    if (!detail || (detail.mode !== "pay" && detail.mode !== "request")) {
-      console.warn("[TransactionsView] Ignoring malformed unyt-open-transfer event", detail);
-      return;
-    }
-
-    if (migrationModeService.guardAction()) return;
-
-    this._transferCreditsMode = detail.mode;
-    this._showTransferCredits = true;
-
-    // Wait a frame so the query selector resolves after the dialog renders,
-    // then hand the preload data off to the child component.
-    requestAnimationFrame(() => {
-      const el = this._transferCreditsEl;
-      if (el && typeof el.preload === "function") {
-        el.preload(detail);
-      } else {
-        console.warn("[TransactionsView] transfer-credits element not ready for preload");
-      }
-    });
   };
 }

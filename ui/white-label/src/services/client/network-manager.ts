@@ -679,15 +679,7 @@ class NetworkManagerService {
     return result;
   }
 
-  /**
-   * Look up an installed network by its original DNA hash. Used by the deep-link
-   * service to resolve `<scheme>://<action>/<dnaHashB64>` URLs to an installed
-   * app ID that `sessionManager.switchTo` can accept.
-   *
-   * The compare is byte-for-byte against `originalDnaHash`. If `networks` is
-   * empty (e.g. the list hasn't been refreshed yet), the caller should invoke
-   * `refreshNetworks()` first.
-   */
+  /** Finds nothing until the device has listed its networks: await `whenNetworksKnown()`. */
   findByDnaHash(hash: Uint8Array): NetworkInfo | undefined {
     const networks = this.networks.get();
     for (const net of networks) {

@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { SignalWatcher } from "@tnesh-stack/signals";
 import { invoke } from "@tauri-apps/api/core";
+import { encodeHashToBase64 } from "@holochain/client";
 import { sharedVars } from "../../styles/global-vars";
 import { defaultButtonStyles } from "../../styles/global-css";
 import { runtimeComponentStyles, translucentOverlayStyles } from "../../styles/runtime-boot.styles";
@@ -1640,6 +1641,8 @@ export class NetworkDashboard extends SignalWatcher(LitElement) {
 
   private _renderNetworkCard(network: NetworkInfo) {
     const isActive = network.installedAppId === this.activeAppId;
+    const dnaHash = encodeHashToBase64(network.originalDnaHash);
+    const dnaCopied = this._copy.copiedIs(dnaHash);
     // In migration mode every card says where it stands: chain closed →
     // Migrated; still open → Needs migration (failed or not yet run — the
     // wizard's Retry completes it).
@@ -1689,18 +1692,13 @@ export class NetworkDashboard extends SignalWatcher(LitElement) {
             ></sl-icon>
           </button>
         </div>
-        ${(network as any).dnaHash
-          ? (() => {
-              const isCopied = this._copy.copiedIs((network as any).dnaHash);
-              return html`<div
-                class="card-dna ${isCopied ? "copied" : ""}"
-                title=${getCopy("copy-full-hash")}
-                @click=${(e: Event) => this._handleCopyDna(e, (network as any).dnaHash!)}
-              >
-                ${isCopied ? getCopy("copied") : `DNA: ${(network as any).dnaHash}`}
-              </div>`;
-            })()
-          : nothing}
+        <div
+          class="card-dna ${dnaCopied ? "copied" : ""}"
+          title=${getCopy("copy-full-hash")}
+          @click=${(e: Event) => this._handleCopyDna(e, dnaHash)}
+        >
+          ${dnaCopied ? getCopy("copied") : `DNA: ${dnaHash}`}
+        </div>
         <div class="card-footer" @click=${(e: Event) => e.stopPropagation()}>
           <sl-tooltip content=${getCopy("share-invite-code")} placement="top" hoist>
             <button class="card-action-btn" @click=${() => this._handleShare(network)}>

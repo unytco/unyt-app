@@ -695,7 +695,7 @@ export class AgentDropdown extends LiveLitElement {
                 ? html`
                     <div class="unit-type-group">
                       <div class="unit-type-header">
-                        <div class="unit-type-label">${getCopy("monetary-balances")}</div>
+                        <div class="unit-type-label">${getCopy("units-of-exchange")}</div>
                         ${this.renderSortControl("monetary")}
                       </div>
                       <div class="unit-cards-grid">
@@ -726,7 +726,7 @@ export class AgentDropdown extends LiveLitElement {
                 ? html`
                     <div class="unit-type-group">
                       <div class="unit-type-header">
-                        <div class="unit-type-label">${getUnitTypeCopy("measurement_unit")}</div>
+                        <div class="unit-type-label">${getCopy("units-of-measure")}</div>
                         ${this.renderSortControl("measurement")}
                       </div>
                       ${this.renderMeasurementCards(

@@ -44,7 +44,8 @@ export function showToast(
     void alert.toast();
     return alert;
   } catch (e) {
-    console.warn("[toast] failed to show:", opts.message, e);
+    // The message can quote a value from an app link, which stays out of the log.
+    console.warn("[toast] failed to show:", e);
     return null;
   }
 }

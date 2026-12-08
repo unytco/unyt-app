@@ -134,6 +134,8 @@ export const BACKEND_COMMANDS = {
   ABANDON_ACCOUNT_RESTORE: "abandon_account_restore",
   JOIN_FRESH_AFTER_RESTORE: "join_fresh_after_restore",
   QUIT_APP: "quit_app",
+  RESTART_APP: "restart_app",
+  TAKE_OPEN_LINKS: "take_open_links",
   INSTALL_UPDATE: "install_update",
   UI_READY: "ui_ready",
 };

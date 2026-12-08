@@ -11,6 +11,7 @@ import {
   deepSetProp,
   deepTextsInHost,
   navigateTo,
+  openFilledForm,
   setUiMode,
   snap,
   waitForTag,
@@ -99,15 +100,13 @@ describe("Fee-bearing network (fees scenario)", () => {
     const other = await browser.execute(() => (window as any).__UNYT_MOCK_AGENTS__?.other);
     expect(typeof other).toBe("string");
 
-    // preload() is the deep-link path: it holds the values through the next open.
-    await deepCallMethod("transfer-credits", "preload", {
-      mode: "pay",
-      to: other,
-      note: "lunch",
-      transfers: [{ amount: "25", unit: "ZF" }],
-    });
-    await deepSetProp("transactions-view", "_transferCreditsMode", "pay");
-    expect(await deepSetProp("transactions-view", "_showTransferCredits", true)).toBe(true);
+    expect(
+      await openFilledForm("pay", {
+        to: other,
+        memo: "lunch",
+        rows: [{ amount: "25", unit: "ZF" }],
+      })
+    ).toBe("opened");
     await browser.waitUntil(async () => (await deepGetProp("transfer-credits", "isOpen")) === true, {
       timeout: 20_000,
       interval: 250,

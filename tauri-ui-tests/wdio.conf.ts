@@ -84,8 +84,9 @@ export const config: WebdriverIO.Config = {
     }
   },
 
-  // Start tauri-driver before the session; the app it launches inherits this env,
-  // so isolation knobs go here. Must run with WebKitWebDriver on PATH (nix shell).
+  // Start tauri-driver before the session. The knobs go on this worker's env, which
+  // tauri-driver and any app a spec starts inherit. Must run with WebKitWebDriver on PATH
+  // (nix shell).
   beforeSession() {
     for (const sub of ["data", "cache", "config", "state"]) {
       mkdirSync(path.join(sandboxHome, sub), { recursive: true });
@@ -103,28 +104,27 @@ export const config: WebdriverIO.Config = {
         { mode: 0o755 },
       );
     }
+    Object.assign(process.env, {
+      UNYT_UI_TEST_APP: application,
+      UNYT_UI_TEST_SANDBOX: sandboxHome,
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      // Isolate every app dir under the per-run sandbox (see sandboxHome above),
+      // so the test never touches the installed app's data/logs/identity.
+      XDG_DATA_HOME: path.join(sandboxHome, "data"),
+      XDG_CACHE_HOME: path.join(sandboxHome, "cache"),
+      XDG_CONFIG_HOME: path.join(sandboxHome, "config"),
+      XDG_STATE_HOME: path.join(sandboxHome, "state"),
+      // Unlock lair with an empty passphrase (skip the first-run password prompt),
+      // so a fresh agent boots non-interactively to the network-setup flow.
+      UNYT_BYPASS_PASSWORD: process.env.UNYT_BYPASS_PASSWORD || "ui-test",
+      // The build bakes no joining service, so open network mode; a URL here replaces it.
+      UNYT_JOINING_SERVICE_URL: process.env.UNYT_JOINING_SERVICE_URL || "",
+      WASM_LOG: process.env.WASM_LOG || "warn",
+      RUST_LOG: process.env.RUST_LOG || "warn,webview=info",
+    });
     tauriDriver = spawn(tauriDriverBin, [], {
       stdio: [null, process.stdout, process.stderr],
-      env: {
-        ...process.env,
-        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-        AGENT_ID,
-        // Isolate every app dir under the per-run sandbox (see sandboxHome above),
-        // so the test never touches the installed app's data/logs/identity.
-        XDG_DATA_HOME: path.join(sandboxHome, "data"),
-        XDG_CACHE_HOME: path.join(sandboxHome, "cache"),
-        XDG_CONFIG_HOME: path.join(sandboxHome, "config"),
-        XDG_STATE_HOME: path.join(sandboxHome, "state"),
-        // Unlock lair with an empty passphrase (skip the first-run password prompt),
-        // so a fresh agent boots non-interactively to the network-setup flow.
-        UNYT_BYPASS_PASSWORD: process.env.UNYT_BYPASS_PASSWORD || "ui-test",
-        // The build bakes no joining service, so open network mode; a URL here replaces it.
-        UNYT_JOINING_SERVICE_URL: process.env.UNYT_JOINING_SERVICE_URL || "",
-        WASM_LOG: process.env.WASM_LOG || "warn",
-        RUST_LOG: process.env.RUST_LOG || "warn,webview=info",
-        // Keep the conductor/log dir after exit when debugging (UNYT_PERSISTENT_DEV=1).
-        ...(process.env.UNYT_PERSISTENT_DEV ? { UNYT_PERSISTENT_DEV: process.env.UNYT_PERSISTENT_DEV } : {}),
-      },
+      env: { ...process.env, AGENT_ID },
     });
   },
 

@@ -1,14 +1,15 @@
 import {
   assertMockBuild,
   bootToAppShell,
-  deepCallMethod,
   deepClickCssInHost,
   deepExistsTag,
   deepGetProp,
   deepHasTestid,
   deepHasText,
   deepSetProp,
+  LINK_FORM_ARMS_MS,
   navigateTo,
+  openFilledForm,
   setUiMode,
   waitForTag,
   waitForTestid,
@@ -68,19 +69,14 @@ describe("Mocked reload + in-shell pay + settings persistence (real app, mocked 
     );
     expect(typeof other).toBe("string");
 
-    // Prefill via the component's public preload() (unit resolved by symbol from the
-    // store's wizard-created units), then open the modal through transactions-view —
-    // preload's skip-next-reset keeps the values, exactly as the deep-link flow does.
-    const preloaded = await deepCallMethod("transfer-credits", "preload", {
-      mode: "pay",
-      to: other,
-      note: "ui-test pay",
-      transfers: [{ amount: "5", unit: "ZF" }],
-    });
-    void preloaded; // preload returns undefined; reaching the element is asserted below
-    await deepSetProp("transactions-view", "_transferCreditsMode", "pay");
-    expect(await deepSetProp("transactions-view", "_showTransferCredits", true)).toBe(true);
-    await browser.pause(500);
+    expect(
+      await openFilledForm("pay", {
+        to: other,
+        memo: "ui-test pay",
+        rows: [{ amount: "5", unit: "ZF" }],
+      }),
+    ).toBe("opened");
+    await browser.pause(LINK_FORM_ARMS_MS);
 
     // The submit gate requires the counterparty agent-presence check, which needs a
     // real DHT lookup the mock doesn't model — flip the flag; validateForm still runs
@@ -101,15 +97,14 @@ describe("Mocked reload + in-shell pay + settings persistence (real app, mocked 
     );
 
     // Same path in "request" mode: a Request (credit) through the real submit.
-    await deepCallMethod("transfer-credits", "preload", {
-      mode: "request",
-      to: other,
-      note: "ui-test request",
-      transfers: [{ amount: "3", unit: "ZF" }],
-    });
-    await deepSetProp("transactions-view", "_transferCreditsMode", "request");
-    await deepSetProp("transactions-view", "_showTransferCredits", true);
-    await browser.pause(500);
+    expect(
+      await openFilledForm("request", {
+        to: other,
+        memo: "ui-test request",
+        rows: [{ amount: "3", unit: "ZF" }],
+      }),
+    ).toBe("opened");
+    await browser.pause(LINK_FORM_ARMS_MS);
     await deepSetProp("transfer-credits", "counterpartyFound", true);
     await browser.pause(200);
     expect(await deepClickCssInHost("transfer-credits", "sl-button[submit]")).toBe(true);

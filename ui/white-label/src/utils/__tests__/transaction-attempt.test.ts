@@ -53,8 +53,6 @@ describe("matchesTransactionAttempt: the transaction this attempt created", () =
     );
   });
 
-  /** `getSignedAmountObject` sums two rows of one unit in floats, so 0.1 + 0.2 is sent as
-   * "0.30000000000000004" and comes back off the DNA's six-decimal grid as "0.3". */
   it("matches an amount the caller assembled with float noise", () => {
     const attempt = { ...payAliceTen(), amount: { "1": String(0.1 + 0.2) } };
 

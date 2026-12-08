@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi, onTestFinished } from "vitest";
 import { escapeHtml, showToast } from "../toast";
 
 afterEach(() => {
@@ -40,5 +40,20 @@ describe("showToast", () => {
     showToast({ variant: "primary", icon: "i", message: "b" });
     // No duration set → not the auto-dismiss value (persistent until hide()).
     expect((document.body.querySelector("sl-alert") as any).duration).not.toBe(4000);
+  });
+
+  it("keeps the message out of the log when it cannot show", () => {
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    vi.spyOn(document.body, "append").mockImplementation(() => {
+      throw new Error("no body yet");
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(showToast({ variant: "warning", icon: "i", message: "Memo MARKERxq7" })).toBeNull();
+
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls.flat().filter(arg => String(arg).includes("MARKERxq7"))).toEqual([]);
   });
 });

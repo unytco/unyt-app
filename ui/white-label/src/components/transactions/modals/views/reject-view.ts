@@ -19,6 +19,7 @@ export class RejectView extends LitElement {
   @property({ type: Object }) transaction!: Transaction;
   @property({ type: Array }) units: UnitDetail[] = [];
   @property({ type: String }) tableType?: string;
+  @property({ type: Boolean }) readOnly = false;
   @state() private loading: boolean = false;
   @state() private error: [string, string] | null = null;
   @state() private locale = getLocale();
@@ -202,7 +203,7 @@ export class RejectView extends LitElement {
               </div>
             `
           : ""}
-        ${isTxFromActionTable
+        ${isTxFromActionTable && !this.readOnly
           ? html`
               <div class="action-buttons">
                 <sl-button

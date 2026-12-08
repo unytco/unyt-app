@@ -8,12 +8,15 @@ import { connectionService } from "../../../services";
 import { LiveLitElement } from "../../../services/client/signal-store/store";
 import { migrationModeService } from "../../../services/migration-mode-service";
 import { TransactionService } from "../../../services/components/transaction-service";
+import type { FilledAmount } from "../../../services/deep-link-amounts";
 import { customStyles } from "../../../styles/custom-css";
 import { sharedStyles } from "../../../styles/global-css";
 import type { UnitDetail } from "../../../types/lane";
 import type { AmountUnitData, Transaction } from "../../../types/transactions";
+import { isDecimalText, signedAmounts } from "../../../utils/decimal-text";
 import { extractErrorMessage } from "../../../utils/formatters";
 import { KeyboardSubmitController } from "../../../utils/keyboard-submit-controller";
+import { LinkSubmitGuard } from "../../../utils/link-submit-guard";
 import { isDetailsVariant } from "../../../utils/transaction-helpers";
 import { watchedTransactionsDB } from "../../../services/db/watched-transactions-db";
 import { fireAndForget } from "../../../utils/fire-and-forget";
@@ -24,7 +27,16 @@ import type { SelectContact } from "../../dropdowns/select-contact";
 import "../../dropdowns/select-unit";
 import "../../error-message";
 import "../../inputs/multi-amount-unit-input";
-import type { MultiAmountUnitInput } from "../../inputs/multi-amount-unit-input";
+import type { AmountRow } from "../../inputs/multi-amount-unit-input";
+import "../shared/link-agent-key";
+import { renderLinkFormNotice } from "../shared/link-form-notice";
+
+export type TradePrefill = {
+  to?: string;
+  give: FilledAmount[];
+  get: FilledAmount[];
+  memo?: string;
+};
 
 @customElement("propose-transfer")
 export class ProposeTransfer extends LiveLitElement {
@@ -33,6 +45,11 @@ export class ProposeTransfer extends LiveLitElement {
   @property({ type: Boolean }) standalone: boolean = false;
   @property({ type: String }) previousProposalId: string | null = null; // For counter proposals
   @property({ type: Object }) originalTransaction: Transaction | null = null; // Original proposal transaction
+  /** Applied once, when the form next opens, in place of its reset. */
+  @property({ attribute: false }) prefill: TradePrefill | null = null;
+  /** The prefill this open applied, so the form stays a link form until it closes. */
+  @state() private _linkFill: TradePrefill | null = null;
+  private _appliedPrefill: TradePrefill | null = null;
   private transactionService: TransactionService;
   @state() private counterparty: string = "";
   @state() private counterpartyFound: boolean = true;
@@ -40,7 +57,7 @@ export class ProposeTransfer extends LiveLitElement {
   @state() private note: string = "";
   @state() private isSubmitting: boolean = false;
   @state() private toastMessage: [string, string] | null = null;
-  @state() private transfers: AmountUnitData[] = [{ amount: "", unit: null, type: "debit" }];
+  @state() private transfers: AmountRow[] = [{ amount: "", unit: null, type: "debit" }];
   @state() private originalTransfers: AmountUnitData[] = []; // Original proposal amounts
   private get globalUnitsResult(): AsyncResult<UnitDetail[] | unknown> | undefined {
     return this._isConnected ? connectionService.unytStore?.globalUnits.get() : undefined;
@@ -56,9 +73,11 @@ export class ProposeTransfer extends LiveLitElement {
   }
 
   private _keyboard = new KeyboardSubmitController(this, {
-    isActive: () => this.isOpen,
+    isActive: () => this.isOpen && !this._linkFill,
     onSubmit: e => this.handleSubmit(e),
   });
+
+  private _linkSubmit = new LinkSubmitGuard(this, () => this.handleSubmit());
 
   private _contactSavedHandler = (e: Event) => {
     const pubkey = (e as CustomEvent<{ pubkey?: string }>).detail?.pubkey?.trim();
@@ -96,6 +115,18 @@ export class ProposeTransfer extends LiveLitElement {
       this.transactionService = new TransactionService();
     }
 
+    if (changedProperties.has("isOpen")) {
+      const fresh = this.isOpen && this.prefill !== this._appliedPrefill;
+      this._linkFill = fresh ? this.prefill : null;
+      if (this._linkFill) this._appliedPrefill = this._linkFill;
+      else this._linkSubmit.stop();
+    }
+    if (this._linkFill) {
+      // A link never counters a proposal, whatever the host still holds.
+      this.previousProposalId = null;
+      this.originalTransaction = null;
+    }
+
     // Check if this is a counter proposal BEFORE resetting form
     const isCounterProposal =
       this.previousProposalId &&
@@ -110,8 +141,9 @@ export class ProposeTransfer extends LiveLitElement {
           : [];
       this.hasEnoughUnits = units.length >= 2;
 
-      // Only reset form if it's NOT a counter proposal
-      if (!isCounterProposal) {
+      if (this._linkFill) {
+        this.applyPrefill(this._linkFill);
+      } else if (!isCounterProposal) {
         this.resetForm();
       }
     }
@@ -143,11 +175,11 @@ export class ProposeTransfer extends LiveLitElement {
           const unit = units.find(u => u.index == parseInt(key));
           const amountValue = originalAmount[key];
           if (unit && amountValue) {
-            const numValue = parseFloat(amountValue);
+            const isCredit = amountValue.startsWith("-");
             originalAmounts.push({
-              amount: Math.abs(numValue).toString(),
+              amount: isCredit ? amountValue.slice(1) : amountValue,
               unit: unit,
-              type: numValue < 0 ? "credit" : "debit", // Incoming: negative = credit, positive = debit
+              type: isCredit ? "credit" : "debit", // Incoming: negative = credit, positive = debit
             });
           }
         });
@@ -472,7 +504,7 @@ export class ProposeTransfer extends LiveLitElement {
     }
 
     for (const t of this.transfers) {
-      if (!t.amount || isNaN(Number(t.amount)) || parseFloat(t.amount) <= 0) {
+      if (!isDecimalText(t.amount) || parseFloat(t.amount) <= 0) {
         this.toastMessage = [
           getCopy("please-enter-valid-amounts"),
           getCopy("please-enter-valid-amounts"),
@@ -584,8 +616,23 @@ export class ProposeTransfer extends LiveLitElement {
     this._isAlreadyTracked = false;
   }
 
-  private async handleSubmit(e: Event) {
-    e.preventDefault();
+  private applyPrefill({ to, give, get, memo }: TradePrefill) {
+    this.resetForm();
+    this.transfers = [...linkRows(give, "debit"), ...linkRows(get, "credit")];
+    this.counterparty = to ?? "";
+    this.counterpartyFound = !to;
+    this.note = memo ?? "";
+    if (to) fireAndForget(this._lookUpCounterparty(to), "look up linked recipient");
+    this._linkSubmit.start();
+  }
+
+  private async _lookUpCounterparty(pubkey: string) {
+    await this.updateComplete;
+    await this.renderRoot.querySelector<SelectContact>("select-contact")?.select(pubkey);
+  }
+
+  private async handleSubmit(e?: Event) {
+    e?.preventDefault();
     if (migrationModeService.guardAction()) return;
     if (this.isSubmitting) return;
     this.isSubmitting = true;
@@ -594,30 +641,21 @@ export class ProposeTransfer extends LiveLitElement {
       return;
     }
     try {
-      // Get signed amount object from the component
-      // For counter proposals, there are two inputs - we need the editable one (not disabled)
-      const allAmountInputs = this.shadowRoot?.querySelectorAll(
-        "multi-amount-unit-input"
-      ) as NodeListOf<MultiAmountUnitInput>;
-      const amountInput = allAmountInputs
-        ? Array.from(allAmountInputs).find(input => !input.disabled) || allAmountInputs[0]
-        : (this.shadowRoot?.querySelector("multi-amount-unit-input") as MultiAmountUnitInput);
-      const amountObjectString = amountInput?.getSignedAmountObject() || {};
-      console.log(amountObjectString);
+      const amountObject = signedAmounts(this.transfers);
 
       let res: { id: string };
       if (this.previousProposalId) {
         // Counter proposal
         const resultId = await this.transactionService.counterProposal(
           this.previousProposalId,
-          amountObjectString,
+          amountObject,
           this.note || undefined
         );
         res = { id: resultId };
       } else {
         // New proposal
         res = await this.transactionService.createProposal(
-          amountObjectString,
+          amountObject,
           this.counterparty,
           this.note || undefined
         );
@@ -701,6 +739,7 @@ export class ProposeTransfer extends LiveLitElement {
             `
           : ""}
         <sl-form class=${!this.hasEnoughUnits ? "modal-disabled" : ""}>
+          ${this._linkFill ? renderLinkFormNotice() : ""}
           ${this.toastMessage
             ? html`<error-message
                 .toastMessage=${this.toastMessage}
@@ -730,6 +769,8 @@ export class ProposeTransfer extends LiveLitElement {
                       this.counterparty = e.detail.pubkey;
                       this.counterpartyFound = e.detail.isFound !== false;
                       this.counterpartySaved = e.detail.isSaved || false;
+                      // Enter on a focused submit button submits a form a link filled.
+                      if (this._linkFill) return;
                       const submitButton = this.renderRoot.querySelector(
                         "sl-button[variant='primary']"
                       );
@@ -737,6 +778,9 @@ export class ProposeTransfer extends LiveLitElement {
                     }}
                   ></select-contact>
                 `}
+            ${this._linkFill?.to && this.counterparty === this._linkFill.to
+              ? html`<link-agent-key .agentKey=${this._linkFill.to}></link-agent-key>`
+              : ""}
             ${this.counterparty &&
             this.client?.myPubKey &&
             this.counterparty ===
@@ -807,6 +851,7 @@ export class ProposeTransfer extends LiveLitElement {
                     <multi-amount-unit-input
                       .amounts=${this.transfers}
                       ?filterOutMeasurementUnits=${true}
+                      ?fromLink=${!!this._linkFill}
                       addButtonText=${getCopy("add-another-credit")}
                       amountPlaceholder=${getCopy("enter-amount")}
                       ?required=${true}
@@ -852,10 +897,12 @@ export class ProposeTransfer extends LiveLitElement {
                 migrationModeService.state.get().locked ||
                 !this.hasEnoughUnits ||
                 !this.counterpartyFound ||
+                (this._linkFill && !this._linkSubmit.armed) ||
                 (this.client?.myPubKey &&
                   this.counterparty ===
                     (this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : ""))}
-                @click=${this.handleSubmit}
+                @click=${this._linkFill ? this._linkSubmit.onClick : this.handleSubmit}
+                @keydown=${this._linkFill ? this._linkSubmit.onKeydown : undefined}
               >
                 <sl-icon slot="prefix" library="material" name="check"></sl-icon>
                 ${this.previousProposalId ? getCopy("counter-propose") : getCopy("propose")}
@@ -866,4 +913,9 @@ export class ProposeTransfer extends LiveLitElement {
       </sl-dialog>
     `;
   }
+}
+
+/** A side the link leaves empty keeps one blank row, as the form needs one on each side. */
+function linkRows(rows: FilledAmount[], type: "debit" | "credit"): AmountRow[] {
+  return rows.length > 0 ? rows.map(row => ({ ...row, type })) : [{ amount: "", unit: null, type }];
 }

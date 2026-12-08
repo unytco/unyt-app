@@ -10,7 +10,6 @@ The Tauri shell (`src-tauri/`) wraps the white-label UI, a Holochain conductor, 
 |--------|----------|---------|
 | `tauri_plugin_holochain` | All | Runs the Holochain conductor in-process and serves the UI's App API and zome-call signing over Tauri IPC (from [runtime-tauri](https://github.com/holochain/runtime-tauri)) |
 | `tauri_plugin_notification` | All | Native local notifications |
-| `tauri_plugin_process` | All | App restart and exit control |
 | `tauri_plugin_dialog` | All | Native file/message dialogs |
 | `tauri_plugin_http` | All | HTTP requests from the frontend |
 | `tauri_plugin_shell` | All | Open URLs and files in the system default handler |
@@ -33,10 +32,17 @@ Commands are Rust functions exposed to the frontend via `tauri::generate_handler
 | `get_runtime_status` | Returns the current boot/runtime status enum |
 | `retry_network_setup` | Re-resolves the first screen after a network setup stalled |
 | `quit_app` | Closes the app, from any window |
+| `restart_app` | Restarts the app with no link, from the main window. Desktop only. |
 | `open_network` | Binds the main window to an installed, enabled network, once the old-copy check passes and no account restore is in progress |
 | `open_dashboard` | Returns the main window to the network dashboard |
 | `ui_ready` | The webview rendered its first screen: shows the main window (built hidden) and closes the splash, once |
 | `open_logs_folder` | Reveals the app log directory in the system file manager |
+
+### Links
+
+| Command | Purpose |
+|---------|---------|
+| `take_open_links` | Returns the links that reached the app since the last call, in arrival order and without repeats. Main window only. |
 
 ### Lair and progenitor
 
@@ -108,7 +114,7 @@ Standard undo, redo, cut, copy, paste, select all.
 
 ### Tools menu
 
-- **Restart Application** -- calls `app_handle.restart()`
+- **Restart Application**: restarts the app with no link
 - **Open Logs Folder** -- reveals the log directory in the system file manager
 - **Export Agent Key...** -- emits `agent-key-export` event to the frontend, which opens the backup modal
 - **Logging** submenu (see below)
@@ -217,3 +223,4 @@ The frontend communicates with Rust through two mechanisms:
 | `backend-ready` | Rust -> Frontend | Declared, never emitted. The frontend still listens for it; readiness comes from the runtime status instead |
 | `runtime://conductor-disconnected` | Rust -> Frontend | Conductor connection lost |
 | `agent-key-export` | Rust -> Frontend | Menu triggered agent key export |
+| `unyt://deep-link` | Rust -> Frontend | A link reached the running app. No payload: the main window takes links with `take_open_links`, on start and on each event |

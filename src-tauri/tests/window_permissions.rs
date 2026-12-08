@@ -32,7 +32,6 @@ const SPLASH_REFUSED_PLUGIN_COMMANDS: &[&str] = &[
     "plugin:dialog|open",
     "plugin:http|fetch",
     "plugin:event|emit",
-    "plugin:process|restart",
     "plugin:notification|notify",
     "plugin:window|close",
     "plugin:webview|internal_toggle_devtools",
@@ -71,11 +70,13 @@ fn registered_commands() -> Vec<String> {
     commands
 }
 
+fn acl_manifests() -> serde_json::Value {
+    serde_json::from_str(include_str!("../gen/schemas/acl-manifests.json"))
+        .expect("the build writes the ACL manifests")
+}
+
 fn holochain_commands() -> Vec<String> {
-    let manifests: serde_json::Value =
-        serde_json::from_str(include_str!("../gen/schemas/acl-manifests.json"))
-            .expect("the build writes the ACL manifests");
-    let mut commands: Vec<String> = manifests["holochain"]["permissions"]
+    let mut commands: Vec<String> = acl_manifests()["holochain"]["permissions"]
         .as_object()
         .expect("the holochain plugin declares permissions")
         .values()
@@ -203,12 +204,21 @@ fn each_window_reaches_only_the_holochain_commands_it_is_given() {
 }
 
 #[test]
-fn no_window_reaches_the_fs_plugin() {
+fn no_window_reaches_the_process_plugin() {
+    assert!(
+        acl_manifests().get("process").is_none(),
+        "the ACL knows the process plugin"
+    );
+}
+
+#[test]
+fn no_window_reaches_the_fs_plugin_or_reads_a_link_from_the_deep_link_plugin() {
     let (_app, splash, main) = app_windows();
     for cmd in [
         "plugin:fs|read_file",
         "plugin:fs|write_file",
         "plugin:fs|open",
+        "plugin:deep-link|get_current",
     ] {
         assert!(!allowed(&splash, cmd), "splashscreen calling {cmd}");
         assert!(!allowed(&main, cmd), "main calling {cmd}");

@@ -1610,6 +1610,9 @@ export class AppRoot extends SignalWatcher(LitElement) {
       preloadTimedOut: store?.preloadTimedOut.get() ?? false,
       everReady: this._everReady,
     });
+    const pinnedToWizard =
+      this._migrationWizardOpen && (view === "app-view" || view === "home-dashboard");
+    deepLinkService.showing(pinnedToWizard ? "migration-wizard" : view);
 
     if (view === "connection-error-overlay") {
       return html`

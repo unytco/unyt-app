@@ -40,13 +40,13 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         # The job runs `make ui-lint` and `make ui-test`, the UI loads its agreement
-        # templates from the library submodule, and its tests read the src-tauri files named.
+        # templates from the library submodule, and its tests read the src-tauri and docs files named.
         run: >-
           scripts/ci-changed.sh
           ui/white-label src-tauri/tauri.conf.json
           src-tauri/capabilities src-tauri/gen/schemas src-tauri/src/launch_values.rs
-          deploy/deep-link-redirect package.json yarn.lock Makefile smart_agreement_library
-          scripts/ci-changed.sh .github/workflows/white-label-ui.yaml
+          deploy/deep-link-redirect docs/app-links.md package.json yarn.lock Makefile
+          smart_agreement_library scripts/ci-changed.sh .github/workflows/white-label-ui.yaml
 
   vitest:
     needs: changes

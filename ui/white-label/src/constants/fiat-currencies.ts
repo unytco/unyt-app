@@ -63,25 +63,30 @@ export function buildReferenceCurrencyState(
   return { options, editable: true, source: "sheet" };
 }
 
-export function getSheetRateToCurrency(
+export function getSheetRateText(
   sheet: ConversionSheetExt | null,
   targetCode: string
-): number | null {
+): string | null {
   if (!sheet?.entry?.reference_unit) return null;
   const normalizedTarget = normalizeCode(targetCode);
   if (!normalizedTarget) return null;
 
-  // Compare against the reference unit's ISO code, not its display glyph, so a USD
-  // target resolves to the identity rate instead of falling through to null.
   const referenceCode = referenceUnitCode(sheet.entry.reference_unit);
-  if (normalizedTarget === referenceCode) return 1;
+  if (normalizedTarget === referenceCode) return "1";
 
   const match = (sheet.entry.forex_rates ?? []).find(
     rate => normalizeCode(rate.symbol) === normalizedTarget
   );
-  if (!match) return null;
+  return match ? match.rate : null;
+}
 
-  const parsed = Number.parseFloat(match.rate);
+export function getSheetRateToCurrency(
+  sheet: ConversionSheetExt | null,
+  targetCode: string
+): number | null {
+  const rate = getSheetRateText(sheet, targetCode);
+  if (rate === null) return null;
+  const parsed = Number.parseFloat(rate);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 

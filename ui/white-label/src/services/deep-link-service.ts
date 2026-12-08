@@ -1,273 +1,363 @@
-import { decodeHashFromBase64 } from "@holochain/client";
-import type { UnlistenFn } from "@tauri-apps/api/event";
-import { sessionManager } from "./client/session-manager";
-import { networkManager } from "./client/network-manager";
-import { migrationModeService } from "./migration-mode-service";
+import { decodeHashFromBase64, encodeHashToBase64 } from "@holochain/client";
+import { invoke } from "@tauri-apps/api/core";
+import { Signal } from "@tnesh-stack/signals";
+import type { TradePrefill } from "../components/transactions/modals/propose-transfer";
+import type { PayRequestPrefill } from "../components/transactions/modals/transfer-credits";
+import { fillCopy, getCopy } from "../copy/copy";
+import { BACKEND_COMMANDS } from "../types/runtime";
+import type { Transaction } from "../types/transactions";
+import { agreementsMenu } from "../utils/agreements-menu";
+import { newestVersion } from "../utils/agreement-versions";
 import { isTauriContext } from "../utils/conts";
-import { escapeRegExp } from "../utils/escape-reg-exp";
-import { showToast as showPortalToast } from "../utils/toast";
+import { isTimeoutError } from "../utils/formatters";
+import { showToast } from "../utils/toast";
+import { connectionService } from "./client/connection-service";
+import { effect } from "./client/helper";
+import { networkManager, type NetworkInfo } from "./client/network-manager";
+import type { RenderView } from "./client/render-state";
+import { canAcceptSessionOperation, sessionManager } from "./client/session-manager";
+import { agreementService } from "./components/agreement/agreement-service";
+import { codeTemplateService } from "./components/code-template-service";
+import { globalDefinitionService } from "./components/global-definition-service";
+import { transactionService } from "./components/transaction-service";
+import { agentSettingsDB } from "./db/agent-settings-db";
+import { isConnectionError } from "./dht-retry";
+import {
+  checkAgreementLink,
+  type AgreementLink,
+  type AgreementPrefill,
+  type AgreementVersions,
+} from "./deep-link-agreement";
+import {
+  resolveSide,
+  resolveTrade,
+  type ResolveContext,
+  type ValueProblem,
+} from "./deep-link-amounts";
+import { parseLink, type ParsedLink, type Side } from "./deep-link-grammar";
+import { linkProblemMessage, quote, valueProblemMessage } from "./deep-link-messages";
+import { migrationModeService } from "./migration-mode-service";
 
-type TransferMode = "pay" | "request";
+const LINKS_WAITING = "unyt://deep-link";
+const LANDING_MS = 2_000;
 
-interface TransferPreload {
-  mode: TransferMode;
-  to?: string;
-  note?: string;
-  transfers?: Array<{ amount: string; unit: string }>;
+export type OpenLink =
+  | { form: "pay" | "request"; prefill: PayRequestPrefill }
+  | { form: "trade"; prefill: TradePrefill }
+  | { form: "agreement"; prefill: AgreementPrefill }
+  | { form: "view"; transaction: Transaction };
+
+/** `refused` means migration mode stopped the form, and its notice already shows. */
+export type LinkOpening = "opened" | "form-open" | "refused";
+
+export interface LinkHost {
+  /** Whether a form that takes input is open. */
+  formOpen(): boolean;
+  /** Whether the form or the transaction a link opened still shows. */
+  showsLink(): boolean;
+  openLink(link: OpenLink): LinkOpening;
 }
 
-type DeepLinkIntent =
-  | { kind: "open"; dnaHash: Uint8Array; raw: string }
-  | { kind: "transfer"; dnaHash: Uint8Array; preload: TransferPreload; raw: string };
+/** The migration wizard keeps the dashboard on screen while it switches networks underneath, so a
+ * link waits until the wizard closes. */
+export type ShellView = RenderView | "migration-wizard";
 
-const SCHEME_PREFIX = `(?:${__DEEP_LINK_SCHEMES__.map(escapeRegExp).join("|")})://`;
-const SCHEME_RE = new RegExp(`^${SCHEME_PREFIX}`);
-const DEEP_LINK_RE = new RegExp(`^${SCHEME_PREFIX}([^/?#]+)/([^?#]+)(\\?[^#]*)?`);
+const READINESS: Record<ShellView, "wait" | "go" | "fail"> = {
+  "account-gate": "wait",
+  "boot-restore": "wait",
+  "boot-backend-waiting": "wait",
+  "loading-with-nav": "wait",
+  "loading-no-nav": "wait",
+  "migration-wizard": "wait",
+  "home-dashboard": "go",
+  "app-view": "go",
+  "weave-view": "go",
+  "connection-error-overlay": "fail",
+  "network-unreachable": "fail",
+  "error-banner": "fail",
+};
 
-/**
- * Parses URLs of the form:
- *   <scheme>://open/<dnaHashB64>
- *   <scheme>://transfer/<dnaHashB64>?mode=pay|request&to=...&amount=...&unit=...&note=...
- *
- * `amount` and `unit` may repeat for multi-transfer links; they are paired by
- * index (so the Nth amount goes with the Nth unit).
- */
-export function parseDeepLink(urlStr: string): DeepLinkIntent | null {
-  if (!SCHEME_RE.test(urlStr)) {
-    console.warn("[DeepLink] Not one of this build's schemes:", urlStr);
-    return null;
-  }
+type OnNetwork = "ready" | "error" | "left";
 
-  const match = urlStr.match(DEEP_LINK_RE);
-  if (!match || !match[1] || !match[2]) {
-    console.warn("[DeepLink] Unrecognized URL shape:", urlStr);
-    return null;
-  }
-  const action = match[1];
-  const hashB64 = match[2];
-  const queryPart = match[3];
+type Read = { open: OpenLink } | { refused: string; reason: string };
 
-  let dnaHash: Uint8Array;
-  try {
-    dnaHash = decodeHashFromBase64(decodeURIComponent(hashB64));
-  } catch (e) {
-    console.warn("[DeepLink] Failed to decode DNA hash:", hashB64, e);
-    return null;
-  }
-
-  if (action === "open") {
-    return { kind: "open", dnaHash, raw: urlStr };
-  }
-
-  if (action === "transfer") {
-    const query = new URLSearchParams(queryPart?.slice(1) ?? "");
-    const mode = query.get("mode") as TransferMode | null;
-    if (mode !== "pay" && mode !== "request") {
-      console.warn("[DeepLink] transfer link is missing required mode=pay|request:", urlStr);
-      return null;
-    }
-
-    const preload: TransferPreload = { mode };
-    const to = query.get("to");
-    if (to) preload.to = to;
-    const note = query.get("note");
-    if (note) preload.note = note;
-
-    const amounts = query.getAll("amount");
-    const units = query.getAll("unit");
-    if (amounts.length > 0) {
-      preload.transfers = amounts.map((amount, i) => ({
-        amount,
-        unit: units[i] ?? "",
-      }));
-    }
-
-    return { kind: "transfer", dnaHash, preload, raw: urlStr };
-  }
-
-  console.warn("[DeepLink] Unknown action:", action, "in", urlStr);
-  return null;
-}
-
-/** Transient warning/error toast for deep-link handling (message is escaped by
- * the shared helper, since it can carry URL-derived text). */
-function showToast(message: string, variant: "warning" | "danger" | "primary" = "warning") {
-  showPortalToast({ variant, icon: "exclamation-triangle", message, duration: 5000 });
-}
-
-class DeepLinkService {
-  private unlisten: UnlistenFn | null = null;
-  private processing = false;
-  private queue: DeepLinkIntent[] = [];
+export class DeepLinkService {
+  private readonly shell = new Signal.State<ShellView | null>(null);
+  private readonly host = new Signal.State<LinkHost | null>(null);
   private started = false;
+  private opening: string | null = null;
+  private opened: string | null = null;
 
-  /**
-   * Subscribe to Tauri deep-link events. Safe to call multiple times; the
-   * second call is a no-op. On non-Tauri contexts (browser/weave) this is a
-   * no-op since custom-scheme URLs never reach the webview.
-   */
+  /** Listens before the first take, or a link that reached the core between the two would wait
+   * there until the next link arrives. */
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
-
-    if (!isTauriContext()) {
-      console.debug("[DeepLink] Skipping start (non-Tauri context)");
-      return;
-    }
-
+    if (!isTauriContext()) return;
     try {
       const { listen } = await import("@tauri-apps/api/event");
-      this.unlisten = await listen<string>("unyt://deep-link", event => {
-        this.handleUrl(event.payload);
-      });
-      console.info("[DeepLink] Listening for unyt://deep-link events");
+      await listen(LINKS_WAITING, () => void this.take());
     } catch (e) {
-      console.error("[DeepLink] Failed to attach Tauri event listener:", e);
+      console.error("[DeepLink] Could not listen for links:", e);
     }
+    await this.take();
   }
 
-  stop(): void {
-    this.unlisten?.();
-    this.unlisten = null;
-    this.started = false;
+  showing(view: ShellView): void {
+    this.shell.set(view);
   }
 
-  /**
-   * Programmatic entrypoint -- mostly used by tests and by the
-   * single-instance argv fallback path.
-   */
-  handleUrl(urlStr: string): void {
-    const intent = parseDeepLink(urlStr);
-    if (!intent) {
-      showToast(`Invalid link: ${urlStr}`, "danger");
-      return;
-    }
-    this.queue.push(intent);
-    void this.drain();
+  attach(host: LinkHost): void {
+    this.host.set(host);
   }
 
-  private async drain(): Promise<void> {
-    if (this.processing) return;
-    this.processing = true;
+  detach(host: LinkHost): void {
+    if (this.host.get() === host) this.host.set(null);
+  }
+
+  private async take(): Promise<void> {
+    let links: string[];
     try {
-      while (this.queue.length > 0) {
-        const intent = this.queue.shift()!;
-        try {
-          await this.apply(intent);
-        } catch (e) {
-          console.error("[DeepLink] Failed to apply intent:", intent, e);
-        }
-      }
-    } finally {
-      this.processing = false;
+      links = await invoke<string[]>(BACKEND_COMMANDS.TAKE_OPEN_LINKS);
+    } catch (e) {
+      console.error("[DeepLink] Could not take the links that wait:", e);
+      return;
     }
+    for (const text of links) this.receive(text);
   }
 
-  private async apply(intent: DeepLinkIntent): Promise<void> {
-    // Make sure the network list is populated before looking up a match.
-    if (networkManager.networks.get().length === 0) {
-      await networkManager.refreshNetworks();
-    }
-
-    const network = networkManager.findByDnaHash(intent.dnaHash);
-    if (!network) {
-      console.warn("[DeepLink] Network not installed for intent:", intent);
-      showToast("Network not installed. Ask the network admin for a join link.", "warning");
-      return;
-    }
-
-    // A network can still be transiently `enabled=false` (e.g. mid-uninstall, or
-    // the conductor disabled the app on error) — there is no longer a user-facing
-    // enable action, so just report it as currently unavailable.
-    if (!network.enabled) {
-      showToast(`Network \"${network.displayName}\" is currently unavailable.`, "warning");
-      return;
-    }
-
-    // Transfer links are a chain mutation entry point — blocked in migration
-    // mode before any session switching. Plain "open" links keep working
-    // (browsing stays available while locked).
-    if (intent.kind === "transfer" && migrationModeService.guardAction()) return;
-
-    // Wait for any in-progress session operation (cold boot, switch, etc.) to
-    // settle before asking sessionManager to switch networks.
-    await waitForStableLifecycle();
-
-    const alreadyOn =
-      sessionManager.currentAppId.get() === network.installedAppId &&
-      sessionManager.mode.get() === "app";
-
-    if (!alreadyOn) {
-      try {
-        await sessionManager.switchTo(network.installedAppId);
-      } catch (e) {
-        console.error("[DeepLink] switchTo failed:", e);
-        showToast(`Could not open network \"${network.displayName}\".`, "danger");
-        return;
-      }
-    }
-
-    if (intent.kind === "open") {
-      navigateTo("/");
-      return;
-    }
-
-    // transfer intent: navigate to the transactions view, then let it pick up
-    // the preload via a window event. Small RAF wait so the view mounts.
-    navigateTo("/transactions");
-    await nextFrame();
-    await nextFrame();
-
-    window.dispatchEvent(
-      new CustomEvent("unyt-open-transfer", {
-        detail: intent.preload,
+  private receive(text: string): void {
+    const host = this.host.get();
+    if (text === this.opening || (text === this.opened && host?.showsLink())) return;
+    if (this.opening !== null) return say(getCopy("link-another-opening"));
+    if (host?.formOpen()) return say(getCopy("link-form-open"));
+    this.opening = text;
+    this.open(text)
+      .catch(error => {
+        console.error("[DeepLink] A link did not open:", kindOf(error));
+        say(getCopy("link-read-failed"));
       })
-    );
+      .finally(() => {
+        this.opening = null;
+      });
+  }
+
+  private async open(text: string): Promise<void> {
+    const parsed = parseLink(text);
+    if ("problem" in parsed) {
+      const { parameter, reason } = parsed.problem;
+      console.info(`[DeepLink] Refused a link: ${reason} in ${parameter}`);
+      return say(linkProblemMessage(parsed.problem));
+    }
+    const { link } = parsed;
+    const about = `${link.action} on ${link.network}`;
+    console.info(`[DeepLink] Opening ${about}`);
+
+    if ((await until(() => this.appReadiness())) === "fail") return say(getCopy("link-app-error"));
+
+    await networkManager.whenNetworksKnown();
+    const network = networkManager.findByDnaHash(decodeHashFromBase64(link.network));
+    if (!network) return say(getCopy("link-network-not-joined"));
+    if (!network.enabled) {
+      return say(fillCopy("link-network-unavailable", { name: network.displayName }));
+    }
+    if (link.action !== "view" && migrationModeService.guardAction()) return;
+    if (isAgreementLink(link)) {
+      const menu = agreementsMenu((await agentSettingsDB.getSettings()).uiMode);
+      if (menu === "not-in-build") return say(getCopy("link-agreements-not-in-app"));
+      if (menu === "needs-advanced-mode") return say(getCopy("link-agreements-need-advanced-mode"));
+    }
+
+    if (this.host.get()?.formOpen()) return say(getCopy("link-form-open"));
+    navigateTo("/transactions");
+    const appId = network.installedAppId;
+    if (!onNetwork(appId)) {
+      await sessionManager.switchTo(appId);
+      if (!(await lands(appId))) return say(notOpened(network));
+    }
+    const entered = await until(() => this.networkReadiness(appId));
+    if (entered !== "ready") return say(refusalFor(entered, network));
+
+    const read = await readLink(link);
+    if ("refused" in read) {
+      console.info(`[DeepLink] ${about} opens no form: ${read.reason}`);
+      return say(read.refused);
+    }
+
+    const host = await until(() => {
+      const state = this.networkReadiness(appId);
+      if (state !== "ready") return state;
+      return this.host.get() ?? undefined;
+    });
+    if (typeof host === "string") return say(refusalFor(host, network));
+    const opening = host.openLink(read.open);
+    if (opening === "form-open") return say(getCopy("link-form-open"));
+    if (opening === "opened") this.opened = text;
+  }
+
+  private appReadiness(): "go" | "fail" | undefined {
+    const view = this.shell.get();
+    const readiness = view === null ? "wait" : READINESS[view];
+    return readiness === "wait" ? undefined : readiness;
+  }
+
+  private networkReadiness(appId: string): OnNetwork | undefined {
+    if (!onNetwork(appId)) return "left";
+    const readiness = this.appReadiness();
+    if (readiness === "fail") return "error";
+    const view = this.shell.get();
+    if (view !== "app-view" || !canAcceptSessionOperation(sessionManager.lifecycle.get())) {
+      return undefined;
+    }
+    return "ready";
   }
 }
 
-/**
- * Resolves once `sessionManager.lifecycle` is not in a busy state. Used before
- * calling `switchTo` so a deep link arriving mid-boot waits for the cold start
- * to finish rather than getting ignored by the concurrency guard.
- */
-function waitForStableLifecycle(timeoutMs = 30_000): Promise<void> {
+function say(message: string): void {
+  showToast({ variant: "warning", icon: "exclamation-triangle", message, duration: 5000 });
+}
+
+function notOpened(network: NetworkInfo): string {
+  return fillCopy("link-network-not-opened", { name: network.displayName });
+}
+
+function refusalFor(state: Exclude<OnNetwork, "ready">, network: NetworkInfo): string {
+  return state === "error" ? getCopy("link-app-error") : notOpened(network);
+}
+
+function onNetwork(appId: string): boolean {
+  return sessionManager.mode.get() === "app" && sessionManager.currentAppId.get() === appId;
+}
+
+/** The core's rebind event and `open_network`'s reply reach the page by separate channels, in
+ * either order, so a switch that took can move the session just after `switchTo` returns. */
+async function lands(appId: string): Promise<boolean> {
+  const late = new Signal.State(false);
+  const timer = setTimeout(() => late.set(true), LANDING_MS);
+  const landed = await until(() => (onNetwork(appId) ? true : late.get() ? false : undefined));
+  clearTimeout(timer);
+  return landed;
+}
+
+/** Names an error without its message, which can quote the link's values. */
+function kindOf(error: unknown): string {
+  if (isConnectionError(error)) return "connection";
+  if (isTimeoutError(error)) return "timeout";
+  return error instanceof Error ? error.name : typeof error;
+}
+
+function isAgreementLink(link: ParsedLink): link is AgreementLink {
+  return link.action === "agreement-pay" || link.action === "agreement-request";
+}
+
+/** Resolves with the first value other than `undefined` that `read` returns, running `read` again
+ * each time a signal it reads changes. It has no time limit: `read` itself says when to give up.
+ * `effect` runs `read` once before it returns `stop`, so the stop waits a microtask. */
+function until<T>(read: () => T | undefined): Promise<T> {
   return new Promise(resolve => {
-    const isBusy = () => {
-      const l = sessionManager.lifecycle.get();
-      return l === "switching" || l === "connecting" || l === "booting";
-    };
-    if (!isBusy()) {
-      resolve();
-      return;
-    }
-    const started = Date.now();
-    const tick = () => {
-      if (!isBusy()) {
-        resolve();
-        return;
-      }
-      if (Date.now() - started > timeoutMs) {
-        console.warn("[DeepLink] waitForStableLifecycle timed out, proceeding anyway");
-        resolve();
-        return;
-      }
-      setTimeout(tick, 150);
-    };
-    setTimeout(tick, 150);
+    let found = false;
+    const stop = effect(() => {
+      if (found) return;
+      const value = read();
+      if (value === undefined) return;
+      found = true;
+      resolve(value);
+      queueMicrotask(() => stop());
+    });
   });
 }
 
 function navigateTo(path: string): void {
-  // The app uses page.js in hashbang mode; #! prefix keeps things consistent
-  // whether or not the history API is available.
-  if (window.location.hash !== `#!${path}`) {
-    window.location.hash = `#!${path}`;
+  if (window.location.hash !== `#!${path}`) window.location.hash = `#!${path}`;
+}
+
+/** Reads from the network the session is on, so call it only once the session is on the link's
+ * network. */
+async function readLink(link: ParsedLink): Promise<Read> {
+  try {
+    switch (link.action) {
+      case "pay":
+      case "request": {
+        const { network: _network, action, side, ...prefill } = link;
+        const fill = resolveSide(side, await resolveContext([side], false));
+        if ("problem" in fill) return valueRefusal(fill.problem);
+        return { open: { form: action, prefill: { ...prefill, rows: fill.rows } } };
+      }
+      case "trade": {
+        const { network: _network, action: _action, give, get, ...prefill } = link;
+        const fill = resolveTrade(give, get, await resolveContext([give, get], false));
+        if ("problem" in fill) return valueRefusal(fill.problem);
+        return { open: { form: "trade", prefill: { ...prefill, ...fill } } };
+      }
+      case "view": {
+        const transaction = await transactionService.getTransaction(link.transaction);
+        if (!transaction?.id) {
+          const message = fillCopy("link-transaction-not-found", {
+            value: quote(link.transaction),
+          });
+          return { refused: message, reason: "transaction-not-found" };
+        }
+        return { open: { form: "view", transaction } };
+      }
+      case "agreement-pay":
+      case "agreement-request":
+        return await readAgreement(link);
+    }
+  } catch (e) {
+    return { refused: getCopy("link-read-failed"), reason: `read-failed (${kindOf(e)})` };
   }
 }
 
-function nextFrame(): Promise<void> {
-  return new Promise(resolve => requestAnimationFrame(() => resolve()));
+async function readAgreement(link: AgreementLink): Promise<Read> {
+  agreementService.invalidateAgreementAllVersionsCache(link.agreement);
+  let versions: AgreementVersions | null;
+  try {
+    versions = await agreementService.getAgreement(link.agreement);
+  } catch (e) {
+    // The zome answers an agreement it does not hold with an error, so only a lost connection
+    // or a timeout counts as a failed read.
+    if (isConnectionError(e) || isTimeoutError(e)) throw e;
+    versions = null;
+  }
+  if (!versions?.smart_agreement) {
+    const message = fillCopy("link-agreement-not-found", { value: quote(link.agreement) });
+    return { refused: message, reason: "agreement-not-found" };
+  }
+
+  const newest = newestVersion(versions);
+  const codeTemplate = await codeTemplateService.getCodeTemplateSimple(newest.code_template_id);
+  if (!codeTemplate) throw new Error("The newest version names no code template");
+  // A one-time agreement can have run since its status was last read.
+  transactionService.invalidateTransactionCache(newest.id);
+  const { status } = await transactionService.getStatus(newest.id);
+  const myKey = connectionService.client?.myPubKey;
+  if (!myKey) throw new Error("The app has no agent key");
+
+  const checked = checkAgreementLink({
+    link,
+    versions,
+    codeTemplate,
+    myKey: encodeHashToBase64(myKey),
+    newestStatus: status,
+  });
+  if ("problem" in checked) return valueRefusal(checked.problem);
+  const fill = resolveSide(link.side, await resolveContext([link.side], true));
+  if ("problem" in fill) return valueRefusal(fill.problem);
+  return { open: { form: "agreement", prefill: { ...checked, rows: fill.rows } } };
+}
+
+async function resolveContext(sides: Side[], monetaryOnly: boolean): Promise<ResolveContext> {
+  const units = sides.some(side => side.kind !== "empty")
+    ? await globalDefinitionService.getGlobalUnitsDetails()
+    : [];
+  const sheet = sides.some(side => side.kind === "price")
+    ? await globalDefinitionService.getLatestConversionSheet()
+    : null;
+  return { units, sheet, nowMicros: Date.now() * 1000, monetaryOnly };
+}
+
+function valueRefusal(problem: ValueProblem): Read {
+  return { refused: valueProblemMessage(problem), reason: problem.reason };
 }
 
 export const deepLinkService = new DeepLinkService();

@@ -93,6 +93,7 @@ import {
 
 const COUPON_CONTROL = "coupon";
 const WITHDRAW_CONTROL = "withdraw";
+const TRANSACTION_ID_CONTROL = "transaction-id";
 
 /** Material Symbols' outlined `hub`, public/assets/icons/material/outlined/hub.svg, inlined
  * because the validation status clips its segments to the shape and an sl-icon cannot be
@@ -121,6 +122,8 @@ export class TransactionView extends LiveLitElement {
   @property({ type: Object }) transaction: Transaction | null = null;
   @property({ type: String }) tableType: TableType = TableType.Action;
   @property({ type: Boolean }) fromWatchList: boolean = false;
+  /** A link opened the view: it offers no action, and reads the whole flow even for a party. */
+  @property({ type: Boolean }) fromLink: boolean = false;
   @property({ type: Function }) handleAccept!: (transaction: Transaction) => Promise<void>;
   @property({ type: Function }) handleReject!: (transaction: Transaction) => Promise<void>;
   @property({ type: Function }) handleCollect!: (transaction: Transaction) => Promise<void>;
@@ -241,15 +244,39 @@ export class TransactionView extends LiveLitElement {
     this._isConnected = false;
   }
 
-  private get _isStatusCompleted(): boolean {
+  private get _viewerKey(): string | undefined {
+    return connectionService.client?.myPubKey ? (connectionService.myPubKeyB64 ?? "") : undefined;
+  }
+
+  /** Only a link opens the view for someone outside the transaction. The app's own lists hold
+   * the viewer's own transactions, and an invoice's payer is in none of its fields. A viewer
+   * whose key is not known yet counts as a party. */
+  private _viewerIsParty(tx: Transaction): boolean {
+    const viewer = this._viewerKey;
+    return !this.fromLink || !viewer || getAllParties(tx).has(viewer);
+  }
+
+  private _latestStage(tx: Transaction): Transaction {
+    return [...(tx.history ?? []), ...this._relatedFromStatus].reduce(
+      (newest, stage) => (stage.timestamp > newest.timestamp ? stage : newest),
+      tx
+    );
+  }
+
+  private get _statusSaysComplete(): boolean {
     const s = this._interactionStatus?.status;
-    if (s === "Completed" || (typeof s === "object" && s !== null && "RAVEExecuted" in s))
-      return true;
+    return s === "Completed" || (typeof s === "object" && s !== null && "RAVEExecuted" in s);
+  }
+
+  private get _isStatusCompleted(): boolean {
+    if (this._statusSaysComplete) return true;
     if (!this.transaction) return false;
-    const myPubKeyB64 = connectionService.client?.myPubKey
-      ? (connectionService.myPubKeyB64 ?? "")
-      : undefined;
-    return isTransactionEndedForViewer(this.transaction, myPubKeyB64, { applyAuthoredRules: true });
+    if (!this._viewerIsParty(this.transaction)) {
+      return !this._interactionStatus && STATUS_UNSUPPORTED_TX_TYPES.has(this.transaction.tx_type);
+    }
+    return isTransactionEndedForViewer(this.transaction, this._viewerKey, {
+      applyAuthoredRules: true,
+    });
   }
 
   private get _terminalStatusKey():
@@ -264,12 +291,11 @@ export class TransactionView extends LiveLitElement {
     if (typeof s === "object" && s !== null && "RAVEExecuted" in s && this._couponClaimable) {
       return "awaiting-collection";
     }
-    const t = this.transaction?.tx_type;
+    const tx = this.transaction;
+    const t = (tx && !this._viewerIsParty(tx) ? this._latestStage(tx) : tx)?.tx_type;
     if (t === "Reject") return "rejected";
     if (t === "Reclaim") {
-      const myPubKeyB64 = connectionService.client?.myPubKey
-        ? (connectionService.myPubKeyB64 ?? "")
-        : undefined;
+      const myPubKeyB64 = this._viewerKey;
       const isReclaimer =
         myPubKeyB64 && isCreditOrDebit(this.transaction!, myPubKeyB64) === "debit";
       return isReclaimer ? "reclaimed" : "cancelled";
@@ -335,9 +361,7 @@ export class TransactionView extends LiveLitElement {
         // DirectCommitment (no proposal): tx.history = [] — nothing to backfill.
         this._backfillProposalForHistory(currentId);
 
-        const myPubKeyB64 = connectionService.client?.myPubKey
-          ? (connectionService.myPubKeyB64 ?? "")
-          : undefined;
+        const myPubKeyB64 = this._viewerKey;
         // Debit side at Accept/Receipt: flow is done from their side.
         // For Commitment: only short-circuit non-trade txs (simple payments where the
         // sender committed and is done). Trade Commitments may still require the
@@ -346,6 +370,7 @@ export class TransactionView extends LiveLitElement {
           this.transaction.tx_type === "Commitment" &&
           getInteractionCategory(this.transaction) === "trade";
         if (
+          !this.fromLink &&
           myPubKeyB64 &&
           !isTradeCommitment &&
           (this.transaction.tx_type === "Commitment" ||
@@ -363,7 +388,13 @@ export class TransactionView extends LiveLitElement {
           this._loadValidationReceipts(currentId);
           return;
         }
-        if (STATUS_UNSUPPORTED_TX_TYPES.has(this.transaction.tx_type)) {
+        // get_status walks forward from the stage it is given, so the whole flow is read from its
+        // first stage. An agreement stage is read as is: its status keys the coupon by its ID.
+        const statusStage =
+          this.fromLink && !findAgreementTransactionInFlow(this.transaction)
+            ? getEarliestTransaction(this.transaction)
+            : this.transaction;
+        if (STATUS_UNSUPPORTED_TX_TYPES.has(statusStage.tx_type)) {
           // No status is asked for these types, so only the receipts are read, for the
           // header status that only the creator sees.
           if (myPubKeyB64 && this.transaction.creator === myPubKeyB64) {
@@ -371,20 +402,18 @@ export class TransactionView extends LiveLitElement {
           }
           return;
         }
-        // For Commitments, use Proposal hash for get_status so it returns the full interaction chain.
-        // Proposal backfill for the history section is handled by _backfillProposalForHistory above.
-        let statusPayload: string = this.transaction.id;
+        let statusPayload: string = statusStage.id;
         if (
-          this.transaction.tx_type === "Commitment" &&
-          isDetailsVariant(this.transaction.details, "Commitment")
+          statusStage.tx_type === "Commitment" &&
+          isDetailsVariant(statusStage.details, "Commitment")
         ) {
-          const ph = this.transaction.details.Commitment.proposal_hash ?? null;
+          const ph = statusStage.details.Commitment.proposal_hash ?? null;
           if (ph) {
             statusPayload = ph;
           }
-        } else if (this.transaction.tx_type === "Commitment") {
+        } else if (statusStage.tx_type === "Commitment") {
           try {
-            const full = await transactionService.getTransaction(this.transaction.id);
+            const full = await transactionService.getTransaction(statusStage.id);
             const ph =
               (full as any)?.details?.Commitment?.proposal_hash ??
               (full as any)?.history?.find((h: any) => h?.tx_type === "Proposal")?.id;
@@ -392,14 +421,11 @@ export class TransactionView extends LiveLitElement {
               statusPayload = ph;
             }
           } catch {
-            /* fall back to this.transaction.id */
+            /* fall back to the commitment's own id */
           }
         }
         try {
-          const result = await transactionService.getStatus(
-            statusPayload,
-            this.transaction.tx_type
-          );
+          const result = await transactionService.getStatus(statusPayload, statusStage.tx_type);
           if (result.id === statusPayload || result.id === this.transaction.id) {
             this._interactionStatus = result;
             this._validationReceipts = [];
@@ -499,7 +525,7 @@ export class TransactionView extends LiveLitElement {
 
   private _renderClaimInfoBlock() {
     const state = this._couponState;
-    if (!state) return nothing;
+    if (!state || this.fromLink) return nothing;
 
     const withdrawAddress =
       this.transaction && isDetailsVariant(this.transaction.details, "ParkedSpend")
@@ -771,6 +797,7 @@ export class TransactionView extends LiveLitElement {
             .transaction=${txData}
             .units=${units}
             .tableType=${this.tableType}
+            .readOnly=${this.fromLink}
             @transaction-completed=${(e: CustomEvent) =>
               this.dispatchEvent(new CustomEvent("transaction-completed", { detail: e.detail }))}
             @transaction-rejected=${(e: CustomEvent) =>
@@ -784,6 +811,7 @@ export class TransactionView extends LiveLitElement {
             .transaction=${txData}
             .units=${units}
             .tableType=${this.tableType}
+            .readOnly=${this.fromLink}
             @transaction-completed=${(e: CustomEvent) =>
               this.dispatchEvent(new CustomEvent("transaction-completed", { detail: e.detail }))}
             @transaction-rejected=${(e: CustomEvent) =>
@@ -858,6 +886,7 @@ export class TransactionView extends LiveLitElement {
             .transaction=${txData}
             .units=${units}
             .tableType=${this.tableType}
+            .readOnly=${this.fromLink}
             @transaction-reclaimed=${(e: CustomEvent) =>
               this.dispatchEvent(new CustomEvent("transaction-reclaimed", { detail: e.detail }))}
           ></reject-view>
@@ -891,10 +920,10 @@ export class TransactionView extends LiveLitElement {
     if (historyItem.type === "Accept") return getCopy("accept");
     if (historyItem.type === "Reject") return getCopy("reject");
     if (historyItem.type === "Reclaim") {
-      const myPubKey = connectionService.client?.myPubKey
-        ? (connectionService.myPubKeyB64 ?? "")
-        : undefined;
-      const isReclaimer = myPubKey && historyItem.author === myPubKey;
+      const viewer = this._viewerKey;
+      const isReclaimer =
+        (this.transaction && !this._viewerIsParty(this.transaction)) ||
+        (!!viewer && historyItem.author === viewer);
       return getCopy(isReclaimer ? "reclaim" : "cancelled");
     }
     return historyItem.type;
@@ -1061,9 +1090,7 @@ export class TransactionView extends LiveLitElement {
   }
 
   private renderTransactionFlowSection(txData: Transaction, linkedRejects: Transaction[]) {
-    const myPubKeyB64 = connectionService.client?.myPubKey
-      ? (connectionService.myPubKeyB64 ?? "")
-      : "";
+    const myPubKeyB64 = this._viewerKey ?? "";
 
     return html`
       <transaction-flow-tree
@@ -1112,6 +1139,7 @@ export class TransactionView extends LiveLitElement {
     if (historicalTransactions.length === 0) {
       return html``;
     }
+    const myKey = this._viewerIsParty(txData) ? this._viewerKey : undefined;
 
     return html`
       <div class="details-section">
@@ -1122,12 +1150,9 @@ export class TransactionView extends LiveLitElement {
           }}
         >
           <div class="history-list">
-            ${historicalTransactions.map(item => {
-              const myKey = connectionService.client?.myPubKey
-                ? (connectionService.myPubKeyB64 ?? "")
-                : undefined;
-              return this.renderHistoryItem(item, units, undefined, myKey);
-            })}
+            ${historicalTransactions.map(item =>
+              this.renderHistoryItem(item, units, undefined, myKey)
+            )}
           </div>
         </sl-details>
       </div>
@@ -1181,9 +1206,7 @@ export class TransactionView extends LiveLitElement {
         <div class="section-title">${getCopy("initiating-transaction")}</div>
         <div class="history-list">
           ${(() => {
-            const myKey = connectionService.client?.myPubKey
-              ? (connectionService.myPubKeyB64 ?? "")
-              : undefined;
+            const myKey = this._viewerKey;
             return this.renderHistoryItem(initiatingTx, units, true, myKey);
           })()}
         </div>
@@ -1259,9 +1282,7 @@ export class TransactionView extends LiveLitElement {
             <h3>${this.getTransactionStateName(txData) || getCopy("transaction")}</h3>
             <div class="amount-display">
               ${(() => {
-                const myPubKey = connectionService.client?.myPubKey
-                  ? (connectionService.myPubKeyB64 ?? "")
-                  : "";
+                const myPubKey = this._viewerKey ?? "";
                 const isCredit = isCreditOrDebit(txData, myPubKey) === "credit";
                 return Object.keys(txData.amount).map(key => {
                   let amount = txData.amount[key];
@@ -1324,6 +1345,7 @@ export class TransactionView extends LiveLitElement {
   }
 
   private renderFooterActions(txData: Transaction) {
+    if (this.fromLink) return null;
     const isActionTable = this.tableType === TableType.Action && !this.standalone;
 
     const actions = [];
@@ -1741,6 +1763,40 @@ export class TransactionView extends LiveLitElement {
         color: var(--sl-color-neutral-600);
         text-transform: uppercase;
         letter-spacing: 0.05em;
+      }
+
+      .not-party-notice {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        padding: 0.75rem;
+        border: 1px solid var(--sl-color-neutral-200);
+        border-radius: 6px;
+        background: var(--sl-color-neutral-50);
+      }
+
+      .not-party-notice sl-icon {
+        flex-shrink: 0;
+        font-size: 1.25rem;
+        color: var(--sl-color-neutral-500);
+      }
+
+      .not-party-title {
+        font-weight: 600;
+        color: var(--sl-color-neutral-700);
+      }
+
+      .not-party-state {
+        font-size: 0.8125rem;
+        color: var(--sl-color-neutral-600);
+      }
+
+      .tx-id-copy {
+        font-size: 0.875rem;
+      }
+
+      .tx-id-copy::part(base) {
+        padding: 0.125rem;
       }
 
       .transaction-id {
@@ -2738,7 +2794,7 @@ export class TransactionView extends LiveLitElement {
     return { estimatedTotal, userRefCode };
   }
 
-  private _renderAgreementPartyBoxes(
+  private _renderPartyBoxes(
     txData: Transaction,
     myKey: string,
     units: UnitDetail[]
@@ -2754,11 +2810,13 @@ export class TransactionView extends LiveLitElement {
     const isBridgeOut =
       isDetailsVariant(txData.details, "ParkedSpend") &&
       txData.details.ParkedSpend.ct_role_id === "withdrawer";
+    const ownBoxOnly = !this.fromLink || (!!myKey && getAllParties(txData).has(myKey));
+    const shows = (key: string | undefined) => !ownBoxOnly || key === myKey;
 
     if (isTxTrade) {
       return html`
         <div class="tx-parties-row">
-          ${txData.creator === myKey
+          ${shows(txData.creator)
             ? this._renderTradeUserCard(
                 txData.creator,
                 txData.fee,
@@ -2767,21 +2825,20 @@ export class TransactionView extends LiveLitElement {
                 units,
                 amountLineClass
               )
-            : txData.counterparty?.[0] === myKey
-              ? this._renderTradeUserCard(
-                  txData.counterparty[0],
-                  // The entry is its creator's, so the fee it states is the creator's.
-                  {},
-                  // Flip signs for counterparty perspective: credits become debits (negative)
-                  creditEntries.map(
-                    ([k, v]) => [k, `-${v.replace(/^[+-]/, "")}`] as [string, string]
-                  ),
-                  // Flip signs for counterparty perspective: debits become credits (positive)
-                  debitEntries.map(([k, v]) => [k, v.replace(/^[+-]/, "")] as [string, string]),
-                  units,
-                  amountLineClass
-                )
-              : ""}
+            : ""}
+          ${txData.counterparty?.[0] && shows(txData.counterparty[0])
+            ? this._renderTradeUserCard(
+                txData.counterparty[0],
+                // The entry is its creator's, so the fee it states is the creator's.
+                {},
+                creditEntries.map(
+                  ([k, v]) => [k, `-${v.replace(/^[+-]/, "")}`] as [string, string]
+                ),
+                debitEntries.map(([k, v]) => [k, v.replace(/^[+-]/, "")] as [string, string]),
+                units,
+                amountLineClass
+              )
+            : ""}
         </div>
       `;
     }
@@ -2790,7 +2847,7 @@ export class TransactionView extends LiveLitElement {
       return html`
         <div class="tx-parties-row">
           ${spenders
-            .filter((key: string) => key === myKey)
+            .filter(shows)
             .map((key: string) =>
               this._renderTxDetailPartyBox(
                 key,
@@ -2808,7 +2865,7 @@ export class TransactionView extends LiveLitElement {
     return html`
       <div class="tx-parties-row">
         ${spenders
-          .filter((key: string) => key === myKey)
+          .filter(shows)
           .map((key: string) =>
             this._renderTxDetailPartyBox(
               key,
@@ -2820,7 +2877,7 @@ export class TransactionView extends LiveLitElement {
             )
           )}
         ${receivers
-          .filter((key: string) => key === myKey)
+          .filter(shows)
           .map((key: string) =>
             this._renderTxDetailPartyBox(
               key,
@@ -3077,9 +3134,7 @@ export class TransactionView extends LiveLitElement {
         </span>
       </div>
     `;
-    const viewerKey = connectionService.client?.myPubKey
-      ? (connectionService.myPubKeyB64 ?? "")
-      : undefined;
+    const viewerKey = this._viewerKey;
     const allParties = getAllParties(txData);
     const counterpartyPubkey = viewerKey
       ? [...allParties].find(p => p !== viewerKey)
@@ -3098,6 +3153,35 @@ export class TransactionView extends LiveLitElement {
         </span>
       </div>
     `;
+    const idCopied = this._copy.copiedIs(TRANSACTION_ID_CONTROL);
+    const idCell = html`
+      <div class="tx-meta-item">
+        <span class="tx-meta-label">${getCopy("transaction-id")}:</span>
+        <span class="tx-meta-value">
+          <identicon-component
+            .pubkey=${txData.id}
+            size="16"
+            avatarType="discs"
+            shape="diamond"
+            copies="id"
+          ></identicon-component>
+          ${truncateHash(txData.id)}
+          <sl-icon-button
+            class="tx-id-copy"
+            library="material"
+            name=${idCopied ? "check" : "content_copy"}
+            label=${idCopied ? getCopy("copied") : getCopy("copy-id")}
+            title=${idCopied ? getCopy("copied") : getCopy("copy-id")}
+            data-testid="copy-transaction-id"
+            @click=${() =>
+              this._copy.copy(txData.id, {
+                key: TRANSACTION_ID_CONTROL,
+                context: "transaction ID",
+              })}
+          ></sl-icon-button>
+        </span>
+      </div>
+    `;
     const authorCell = html`
       <div class="tx-meta-item">
         <span class="tx-meta-label">${getCopy("creator")}:</span>
@@ -3113,50 +3197,17 @@ export class TransactionView extends LiveLitElement {
       </div>
     `;
 
+    const typeCell = html`
+      <div class="tx-meta-item">
+        <span class="tx-meta-label">${getCopy("type")}:</span>
+        <span class="tx-meta-value">${badge(getEarliestTransaction(txData), this.tableType)}</span>
+      </div>
+    `;
+
     const leading =
       options?.agreementLeadingFields === true
-        ? html`
-            <div class="tx-meta-item">
-              <span class="tx-meta-label">${getCopy("type")}:</span>
-              <span class="tx-meta-value"
-                >${badge(getEarliestTransaction(txData), this.tableType)}</span
-              >
-            </div>
-            <div class="tx-meta-item">
-              <span class="tx-meta-label">${getCopy("transaction-id")}:</span>
-              <span class="tx-meta-value">
-                <identicon-component
-                  .pubkey=${txData.id}
-                  size="16"
-                  avatarType="discs"
-                  shape="diamond"
-                ></identicon-component>
-                ${truncateHash(txData.id)}
-              </span>
-            </div>
-            ${authorCell} ${counterpartyCell} ${statusCell}
-          `
-        : html`
-            <div class="tx-meta-item">
-              <span class="tx-meta-label">${getCopy("type")}:</span>
-              <span class="tx-meta-value"
-                >${badge(getEarliestTransaction(txData), this.tableType)}</span
-              >
-            </div>
-            <div class="tx-meta-item">
-              <span class="tx-meta-label">${getCopy("transaction-id")}:</span>
-              <span class="tx-meta-value">
-                <identicon-component
-                  .pubkey=${txData.id}
-                  size="16"
-                  avatarType="discs"
-                  shape="diamond"
-                ></identicon-component>
-                ${truncateHash(txData.id)}
-              </span>
-            </div>
-            ${statusCell} ${counterpartyCell}
-          `;
+        ? html`${typeCell} ${idCell} ${authorCell} ${counterpartyCell} ${statusCell}`
+        : html`${typeCell} ${idCell} ${statusCell} ${counterpartyCell}`;
 
     return html` <div class="tx-meta-row">${leading} ${extraItems}</div> `;
   }
@@ -3259,6 +3310,32 @@ export class TransactionView extends LiveLitElement {
     `;
   }
 
+  private _renderNotPartyNotice(txData: Transaction) {
+    const state = this._flowState(txData);
+    return html`
+      <div class="not-party-notice">
+        <sl-icon library="material" name="visibility"></sl-icon>
+        <div>
+          <div class="not-party-title">${getCopy("not-a-party")}</div>
+          ${state ? html`<div class="not-party-state">${state}</div>` : nothing}
+        </div>
+      </div>
+    `;
+  }
+
+  /** Null until the status is read, except for a Reject, Reclaim or Receipt, whose stage ends the
+   * flow. */
+  private _flowState(txData: Transaction): string | null {
+    if (this._isStatusCompleted) return getCopy(this._terminalStatusKey);
+    if (!this._interactionStatus) return null;
+    const latest = this._latestStage(txData);
+    const stage =
+      getInteractionType(latest) === "agreement"
+        ? extractBadgeText(latest).label
+        : this.getHistoryItemDisplayName(transactionToHistorical(latest));
+    return fillCopy("waiting-at-stage", { stage });
+  }
+
   override render() {
     const globalUnitsResult = this._isConnected
       ? connectionService.unytStore?.globalUnits.get()
@@ -3328,9 +3405,7 @@ export class TransactionView extends LiveLitElement {
 
     const linkedRejects = this._computeLinkedRejects(txData);
     const interactionType = getInteractionType(txData);
-    const myPubKeyB64 = connectionService.client?.myPubKey
-      ? (connectionService.myPubKeyB64 ?? "")
-      : undefined;
+    const myPubKeyB64 = this._viewerKey;
     // For received Payment Request at Accept/Receipt, use the agreement (Commitment) stage as reference for status and time. Recipient = spender (debit).
     const titleInteraction =
       myPubKeyB64 &&
@@ -3380,6 +3455,7 @@ export class TransactionView extends LiveLitElement {
           ></interaction-title-pretty>
         </div>
         <div class="transaction-content">
+          ${this._viewerIsParty(txData) ? nothing : this._renderNotPartyNotice(txData)}
           ${this._couponAwaitsUser ? this._renderClaimInfoBlock() : nothing}
           ${this.renderTransactionFlowSection(txData, linkedRejects)}
           <div class="transaction-outer">
@@ -3394,9 +3470,7 @@ export class TransactionView extends LiveLitElement {
                 : findAgreementTransactionInFlow(txData);
 
               if (isAgreementDetail || agreementSourceTx) {
-                const myKey = connectionService.client?.myPubKey
-                  ? (connectionService.myPubKeyB64 ?? "")
-                  : "";
+                const myKey = this._viewerKey ?? "";
                 const allNotes = this._collectNotesFromFlow(txData, linkedRejects);
 
                 const srcTx = agreementSourceTx!;
@@ -3507,7 +3581,7 @@ export class TransactionView extends LiveLitElement {
                 return html`
                   <div class="tx-detail-layout">
                     ${isParkedSpend || isRAVE || isDetailsVariant(txData.details, "Receipt")
-                      ? this._renderAgreementPartyBoxes(txData, myKey, units)
+                      ? this._renderPartyBoxes(txData, myKey, units)
                       : ""}
                     ${this._renderTxDetailMetaRow(txData, metaExtraItems, {
                       agreementLeadingFields: true,
@@ -3520,83 +3594,11 @@ export class TransactionView extends LiveLitElement {
                 `;
               } else {
                 // For transaction types: vertically stacked detail layout
-                const myKey = connectionService.client?.myPubKey
-                  ? (connectionService.myPubKeyB64 ?? "")
-                  : "";
-                const { spenders, receivers } = getSpendersAndReceivers(txData);
+                const myKey = this._viewerKey ?? "";
                 const allNotes = this._collectNotesFromFlow(txData, linkedRejects);
-                const { debit: debitEntries, credit: creditEntries } =
-                  getAmountEntriesByRole(txData);
-                const isRejected = txData.tx_type === "Reject";
-                const isReclaimed = txData.tx_type === "Reclaim";
-                const amountLineClass = isRejected
-                  ? "rejected-amount"
-                  : isReclaimed
-                    ? "reclaimed-amount"
-                    : "";
-
-                const isTxTrade = getInteractionCategory(txData) === "trade";
                 return html`
                   <div class="tx-detail-layout">
-                    ${isTxTrade
-                      ? html`
-                          <div class="tx-parties-row">
-                            ${txData.creator === myKey
-                              ? this._renderTradeUserCard(
-                                  txData.creator,
-                                  txData.fee,
-                                  debitEntries,
-                                  creditEntries,
-                                  units,
-                                  amountLineClass
-                                )
-                              : txData.counterparty?.[0] === myKey
-                                ? this._renderTradeUserCard(
-                                    txData.counterparty[0],
-                                    // The entry is its creator's, and so is its fee.
-                                    {},
-                                    creditEntries.map(
-                                      ([k, v]) =>
-                                        [k, String(-Math.abs(parseFloat(v)))] as [string, string]
-                                    ),
-                                    debitEntries.map(
-                                      ([k, v]) =>
-                                        [k, String(Math.abs(parseFloat(v)))] as [string, string]
-                                    ),
-                                    units,
-                                    amountLineClass
-                                  )
-                                : ""}
-                          </div>
-                        `
-                      : html`
-                          <div class="tx-parties-row">
-                            ${spenders
-                              .filter((key: string) => key === myKey)
-                              .map((key: string) =>
-                                this._renderTxDetailPartyBox(
-                                  key,
-                                  "spender",
-                                  txData.fee,
-                                  debitEntries,
-                                  units,
-                                  amountLineClass
-                                )
-                              )}
-                            ${receivers
-                              .filter((key: string) => key === myKey)
-                              .map((key: string) =>
-                                this._renderTxDetailPartyBox(
-                                  key,
-                                  "receiver",
-                                  txData.fee,
-                                  creditEntries,
-                                  units,
-                                  amountLineClass
-                                )
-                              )}
-                          </div>
-                        `}
+                    ${this._renderPartyBoxes(txData, myKey, units)}
                     ${(() => {
                       const nonAgreementMetaExtras: TemplateResult[] = [];
                       const ei = this._renderReceiptExecutionInstanceMetaItem(txData);

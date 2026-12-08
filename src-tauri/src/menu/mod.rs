@@ -222,7 +222,7 @@ pub fn build_menu<R: Runtime>(app_handle: &AppHandle<R>) -> tauri::Result<Menu<R
                 }
             }
             "restart" => {
-                app_handle.restart();
+                crate::deep_link::restart(app_handle);
             }
             "quit" => {
                 app_handle.exit(0);

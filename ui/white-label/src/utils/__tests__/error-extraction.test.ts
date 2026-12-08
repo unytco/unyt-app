@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 
 /**
  * `extractErrorMessage` is the funnel every transaction path sends a caught error
  * through, so what it returns is what a person reads. These cover the families whose
- * message turns on whether the write may still have committed.
+ * message turns on whether the write may still have committed, and keep a zome error's
+ * text out of the log.
  */
 
 import { extractErrorMessage, isTimeoutError, mayHaveCommitted } from "../formatters";
@@ -251,5 +252,29 @@ describe("the two questions a queue failure raises", () => {
 
   it("leaves a dropped connection out", () => {
     expect(mayHaveCommitted(new Error("Lost the connection to the conductor"))).toBe(false);
+  });
+});
+
+describe("extractErrorMessage: the log", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** A zome error can carry a value from an app link, such as a memo. */
+  it.each([
+    [
+      "guest",
+      'WasmError { error: Guest("Memo MARKERxq7 is too long") }',
+      "Memo MARKERxq7 is too long",
+    ],
+    ["host", 'error: Host("Memo MARKERxq7 is too long")', getCopy("wasm-host-error")],
+  ])("keeps the text of a %s error out of the log", (_kind, message, expected) => {
+    const logged: unknown[] = [];
+    for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+      vi.spyOn(console, level).mockImplementation((...args) => void logged.push(...args));
+    }
+
+    const [headline] = extractErrorMessage(new Error(message)) as [string, string];
+
+    expect(headline).toBe(expected);
+    expect(logged.map(String).filter(line => line.includes("MARKERxq7"))).toEqual([]);
   });
 });

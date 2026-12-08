@@ -2722,6 +2722,26 @@ export const copy: Copy = {
     "tr-TR": "İşlem Kimliği",
     "nl-NL": "Transactie-ID",
   },
+  "not-a-party": {
+    "en-US": "You are not a party to this transaction",
+    "ru-RU": "Вы не являетесь участником этой транзакции",
+    "it-IT": "Non sei una delle parti di questa transazione",
+    "fr-FR": "Vous n'êtes pas partie à cette transaction",
+    "de-DE": "Sie sind nicht an dieser Transaktion beteiligt",
+    "es-ES": "No eres parte de esta transacción",
+    "tr-TR": "Bu işlemin taraflarından biri değilsiniz",
+    "nl-NL": "U bent geen partij bij deze transactie",
+  },
+  "waiting-at-stage": {
+    "en-US": "Waiting at stage: {stage}",
+    "ru-RU": "Ожидание на этапе: {stage}",
+    "it-IT": "In attesa alla fase: {stage}",
+    "fr-FR": "En attente à l'étape : {stage}",
+    "de-DE": "Wartet in Phase: {stage}",
+    "es-ES": "En espera en la etapa: {stage}",
+    "tr-TR": "Bekleyen aşama: {stage}",
+    "nl-NL": "Wacht in fase: {stage}",
+  },
   "transaction-note": {
     "en-US": "Transaction Note",
     "ru-RU": "Примечание к транзакции",
@@ -4180,6 +4200,71 @@ export const copy: Copy = {
     "es-ES": "Próximos acuerdos",
     "tr-TR": "Yaklaşan Anlaşmalar",
     "nl-NL": "Komende overeenkomsten",
+  },
+  "agreement-link-older-version": {
+    "en-US":
+      "The link names an older version of this agreement. Check the details before you submit.",
+    "ru-RU":
+      "Ссылка указывает на более старую версию этого соглашения. Проверьте данные перед отправкой.",
+    "it-IT":
+      "Il link indica una versione precedente di questo accordo. Controlla i dettagli prima di inviare.",
+    "fr-FR":
+      "Le lien désigne une version antérieure de cet accord. Vérifiez les détails avant d'envoyer.",
+    "de-DE":
+      "Der Link nennt eine ältere Version dieser Vereinbarung. Prüfen Sie die Angaben, bevor Sie absenden.",
+    "es-ES":
+      "El enlace indica una versión anterior de este acuerdo. Revise los detalles antes de enviar.",
+    "tr-TR":
+      "Bağlantı bu anlaşmanın eski bir sürümünü gösteriyor. Göndermeden önce ayrıntıları kontrol edin.",
+    "nl-NL":
+      "De link noemt een oudere versie van deze overeenkomst. Controleer de gegevens voordat u verzendt.",
+  },
+  "agreement-link-template-changed": {
+    "en-US": "The newest version has another code template.",
+    "ru-RU": "В новейшей версии другой шаблон кода.",
+    "it-IT": "La versione più recente ha un altro modello di codice.",
+    "fr-FR": "La version la plus récente a un autre modèle de code.",
+    "de-DE": "Die neueste Version hat eine andere Codevorlage.",
+    "es-ES": "La versión más reciente tiene otra plantilla de código.",
+    "tr-TR": "En yeni sürümün kod şablonu farklı.",
+    "nl-NL": "De nieuwste versie heeft een ander codesjabloon.",
+  },
+  "agreement-link-executor-changed": {
+    "en-US": "The newest version has other executor rules.",
+    "ru-RU": "В новейшей версии другие правила исполнителя.",
+    "it-IT": "La versione più recente ha altre regole dell'esecutore.",
+    "fr-FR": "La version la plus récente a d'autres règles d'exécuteur.",
+    "de-DE": "Die neueste Version hat andere Ausführungsregeln.",
+    "es-ES": "La versión más reciente tiene otras reglas de ejecutor.",
+    "tr-TR": "En yeni sürümün yürütücü kuralları farklı.",
+    "nl-NL": "De nieuwste versie heeft andere uitvoerderregels.",
+  },
+  "agreement-already-ran": {
+    "en-US": "This agreement runs only once, and it has already run.",
+    "ru-RU": "Это соглашение выполняется только один раз, и оно уже выполнено.",
+    "it-IT": "Questo accordo viene eseguito una sola volta ed è già stato eseguito.",
+    "fr-FR": "Cet accord ne s'exécute qu'une fois, et il a déjà été exécuté.",
+    "de-DE": "Diese Vereinbarung wird nur einmal ausgeführt und wurde bereits ausgeführt.",
+    "es-ES": "Este acuerdo se ejecuta solo una vez y ya se ejecutó.",
+    "tr-TR": "Bu anlaşma yalnızca bir kez çalışır ve zaten çalıştı.",
+    "nl-NL": "Deze overeenkomst wordt maar één keer uitgevoerd en is al uitgevoerd.",
+  },
+  "agreement-run-check-failed": {
+    "en-US": "Could not check whether this agreement already ran, so nothing was sent. Try again.",
+    "ru-RU":
+      "Не удалось проверить, выполнялось ли уже это соглашение, поэтому ничего не отправлено. Попробуйте ещё раз.",
+    "it-IT":
+      "Impossibile verificare se questo accordo è già stato eseguito, quindi non è stato inviato nulla. Riprova.",
+    "fr-FR":
+      "Impossible de vérifier si cet accord a déjà été exécuté, donc rien n'a été envoyé. Réessayez.",
+    "de-DE":
+      "Es konnte nicht geprüft werden, ob diese Vereinbarung bereits ausgeführt wurde, daher wurde nichts gesendet. Versuchen Sie es erneut.",
+    "es-ES":
+      "No se pudo comprobar si este acuerdo ya se ejecutó, así que no se envió nada. Inténtelo de nuevo.",
+    "tr-TR":
+      "Bu anlaşmanın daha önce çalışıp çalışmadığı kontrol edilemedi, bu yüzden hiçbir şey gönderilmedi. Tekrar deneyin.",
+    "nl-NL":
+      "Kon niet controleren of deze overeenkomst al is uitgevoerd, dus er is niets verzonden. Probeer het opnieuw.",
   },
   "effective-start": {
     "en-US": "Effective start",
@@ -7750,15 +7835,25 @@ export const copy: Copy = {
     "tr-TR": "Sayısal anahtarları ve karşılık gelen metin değerlerini tanımlayın",
     "nl-NL": "Definieer numerieke sleutels en de bijbehorende tekstwaarden",
   },
-  "monetary-balances": {
-    "en-US": "Monetary Balances",
-    "ru-RU": "Денежные балансы",
-    "it-IT": "Saldi monetari",
-    "fr-FR": "Soldes monétaires",
-    "de-DE": "Monetäre Salden",
-    "es-ES": "Saldos monetarios",
-    "tr-TR": "Parasal bakiyeler",
-    "nl-NL": "Monetaire saldi",
+  "units-of-exchange": {
+    "en-US": "Units of exchange",
+    "ru-RU": "Единицы обмена",
+    "it-IT": "Unità di scambio",
+    "fr-FR": "Unités d'échange",
+    "de-DE": "Tauscheinheiten",
+    "es-ES": "Unidades de intercambio",
+    "tr-TR": "Değişim birimleri",
+    "nl-NL": "Ruileenheden",
+  },
+  "units-of-measure": {
+    "en-US": "Units of measure",
+    "ru-RU": "Единицы измерения",
+    "it-IT": "Unità di misura",
+    "fr-FR": "Unités de mesure",
+    "de-DE": "Maßeinheiten",
+    "es-ES": "Unidades de medida",
+    "tr-TR": "Ölçü birimleri",
+    "nl-NL": "Meeteenheden",
   },
   // getUnitTypeCopy reads these, preferring them over a plain key of the same name.
   "unit-type.monetary_unit": {
@@ -11833,6 +11928,36 @@ export const copy: Copy = {
     "tr-TR": "Tam karmayı kopyalamak için tıklayın",
     "nl-NL": "Klik om de volledige hash te kopiëren",
   },
+  "link-form-notice": {
+    "en-US": "Filled in from a link. Check the details before you submit.",
+    "ru-RU": "Заполнено по ссылке. Проверьте данные перед отправкой.",
+    "it-IT": "Compilato da un link. Controlla i dettagli prima di inviare.",
+    "fr-FR": "Rempli à partir d'un lien. Vérifiez les détails avant d'envoyer.",
+    "de-DE": "Aus einem Link ausgefüllt. Prüfen Sie die Angaben, bevor Sie absenden.",
+    "es-ES": "Rellenado desde un enlace. Revise los detalles antes de enviar.",
+    "tr-TR": "Bir bağlantıdan dolduruldu. Göndermeden önce ayrıntıları kontrol edin.",
+    "nl-NL": "Ingevuld vanuit een link. Controleer de gegevens voordat u verzendt.",
+  },
+  "not-in-your-contacts": {
+    "en-US": "Not in your contacts",
+    "ru-RU": "Нет в ваших контактах",
+    "it-IT": "Non è tra i tuoi contatti",
+    "fr-FR": "Pas dans vos contacts",
+    "de-DE": "Nicht in Ihren Kontakten",
+    "es-ES": "No está en sus contactos",
+    "tr-TR": "Kişilerinizde yok",
+    "nl-NL": "Niet in uw contacten",
+  },
+  "link-price-line": {
+    "en-US": "{price} {currency} at {rate} {currency} per {unit}, prices of {time}",
+    "ru-RU": "{price} {currency} по {rate} {currency} за {unit}, цены на {time}",
+    "it-IT": "{price} {currency} a {rate} {currency} per {unit}, prezzi delle ore {time}",
+    "fr-FR": "{price} {currency} à {rate} {currency} par {unit}, prix de {time}",
+    "de-DE": "{price} {currency} zu {rate} {currency} pro {unit}, Preise von {time}",
+    "es-ES": "{price} {currency} a {rate} {currency} por {unit}, precios de {time}",
+    "tr-TR": "{price} {currency}, {unit} başına {rate} {currency}, {time} fiyatları",
+    "nl-NL": "{price} {currency} tegen {rate} {currency} per {unit}, prijzen van {time}",
+  },
   "share-invite-code": {
     "en-US": "Share invite code",
     "ru-RU": "Поделиться кодом приглашения",
@@ -12117,5 +12242,435 @@ export const copy: Copy = {
     "es-ES": "Unyt no pudo hacerlo. Inténtalo de nuevo.",
     "tr-TR": "Unyt bunu yapamadı. Yeniden deneyin.",
     "nl-NL": "Unyt kon dat niet doen. Probeer het opnieuw.",
+  },
+  "link-not-valid": {
+    "en-US": "This link is not valid: {parameter}.",
+    "ru-RU": "Эта ссылка недействительна: {parameter}.",
+    "it-IT": "Questo link non è valido: {parameter}.",
+    "fr-FR": "Ce lien n'est pas valide : {parameter}.",
+    "de-DE": "Dieser Link ist ungültig: {parameter}.",
+    "es-ES": "Este enlace no es válido: {parameter}.",
+    "tr-TR": "Bu bağlantı geçerli değil: {parameter}.",
+    "nl-NL": "Deze link is niet geldig: {parameter}.",
+  },
+  "link-too-long": {
+    "en-US": "This link is not valid: it is longer than {limit} characters.",
+    "ru-RU": "Эта ссылка недействительна: она длиннее {limit} символов.",
+    "it-IT": "Questo link non è valido: supera i {limit} caratteri.",
+    "fr-FR": "Ce lien n'est pas valide : il dépasse {limit} caractères.",
+    "de-DE": "Dieser Link ist ungültig: Er ist länger als {limit} Zeichen.",
+    "es-ES": "Este enlace no es válido: tiene más de {limit} caracteres.",
+    "tr-TR": "Bu bağlantı geçerli değil: {limit} karakterden uzun.",
+    "nl-NL": "Deze link is niet geldig: hij is langer dan {limit} tekens.",
+  },
+  "link-form-open": {
+    "en-US": "Finish or close the open form, then open the link again.",
+    "ru-RU": "Завершите или закройте открытую форму, затем снова откройте ссылку.",
+    "it-IT": "Completa o chiudi il modulo aperto, poi apri di nuovo il link.",
+    "fr-FR": "Terminez ou fermez le formulaire ouvert, puis rouvrez le lien.",
+    "de-DE":
+      "Schließen Sie das offene Formular ab oder schließen Sie es, und öffnen Sie dann den Link erneut.",
+    "es-ES": "Termine o cierre el formulario abierto y vuelva a abrir el enlace.",
+    "tr-TR": "Açık formu tamamlayın veya kapatın, ardından bağlantıyı yeniden açın.",
+    "nl-NL": "Rond het geopende formulier af of sluit het, en open de link daarna opnieuw.",
+  },
+  "link-another-opening": {
+    "en-US": "Another link is still opening. Open this link again when it is done.",
+    "ru-RU": "Другая ссылка ещё открывается. Когда она откроется, снова откройте эту ссылку.",
+    "it-IT": "Un altro link si sta ancora aprendo. Quando ha finito, apri di nuovo questo link.",
+    "fr-FR": "Un autre lien est encore en cours d'ouverture. Quand il est ouvert, rouvrez ce lien.",
+    "de-DE":
+      "Ein anderer Link wird noch geöffnet. Öffnen Sie diesen Link erneut, wenn er fertig ist.",
+    "es-ES": "Otro enlace todavía se está abriendo. Cuando termine, vuelva a abrir este enlace.",
+    "tr-TR": "Başka bir bağlantı hâlâ açılıyor. O bittiğinde bu bağlantıyı yeniden açın.",
+    "nl-NL": "Er wordt nog een andere link geopend. Open deze link opnieuw als die klaar is.",
+  },
+  "link-app-error": {
+    "en-US":
+      "Unyt cannot open this link while it shows an error. Open the link again when the error is gone.",
+    "ru-RU":
+      "Unyt не может открыть эту ссылку, пока показывает ошибку. Откройте ссылку снова, когда ошибка исчезнет.",
+    "it-IT":
+      "Unyt non può aprire questo link mentre mostra un errore. Apri di nuovo il link quando l'errore non c'è più.",
+    "fr-FR":
+      "Unyt ne peut pas ouvrir ce lien tant qu'il affiche une erreur. Rouvrez le lien quand l'erreur a disparu.",
+    "de-DE":
+      "Unyt kann diesen Link nicht öffnen, solange ein Fehler angezeigt wird. Öffnen Sie den Link erneut, wenn der Fehler behoben ist.",
+    "es-ES":
+      "Unyt no puede abrir este enlace mientras muestra un error. Vuelva a abrir el enlace cuando el error desaparezca.",
+    "tr-TR":
+      "Unyt bir hata gösterirken bu bağlantıyı açamaz. Hata giderildiğinde bağlantıyı yeniden açın.",
+    "nl-NL":
+      "Unyt kan deze link niet openen zolang er een fout wordt getoond. Open de link opnieuw als de fout weg is.",
+  },
+  "link-network-not-joined": {
+    "en-US": "You have not joined the network this link is for.",
+    "ru-RU": "Вы не присоединились к сети, для которой предназначена эта ссылка.",
+    "it-IT": "Non fai parte della rete a cui si riferisce questo link.",
+    "fr-FR": "Vous n'avez pas rejoint le réseau auquel ce lien est destiné.",
+    "de-DE": "Sie sind dem Netzwerk, für das dieser Link bestimmt ist, nicht beigetreten.",
+    "es-ES": "No se ha unido a la red a la que corresponde este enlace.",
+    "tr-TR": "Bu bağlantının ait olduğu ağa katılmadınız.",
+    "nl-NL": "U bent niet lid van het netwerk waarvoor deze link bedoeld is.",
+  },
+  "link-network-unavailable": {
+    "en-US": 'Network "{name}" is currently unavailable.',
+    "ru-RU": "Сеть «{name}» сейчас недоступна.",
+    "it-IT": 'La rete "{name}" al momento non è disponibile.',
+    "fr-FR": "Le réseau « {name} » est actuellement indisponible.",
+    "de-DE": "Das Netzwerk „{name}“ ist zurzeit nicht verfügbar.",
+    "es-ES": 'La red "{name}" no está disponible en este momento.',
+    "tr-TR": '"{name}" ağı şu anda kullanılamıyor.',
+    "nl-NL": 'Netwerk "{name}" is momenteel niet beschikbaar.',
+  },
+  "link-network-not-opened": {
+    "en-US": 'Could not open network "{name}".',
+    "ru-RU": "Не удалось открыть сеть «{name}».",
+    "it-IT": 'Impossibile aprire la rete "{name}".',
+    "fr-FR": "Impossible d'ouvrir le réseau « {name} ».",
+    "de-DE": "Das Netzwerk „{name}“ konnte nicht geöffnet werden.",
+    "es-ES": 'No se pudo abrir la red "{name}".',
+    "tr-TR": '"{name}" ağı açılamadı.',
+    "nl-NL": 'Netwerk "{name}" kon niet worden geopend.',
+  },
+  "link-agreements-not-in-app": {
+    "en-US": "Agreement links are not available in this app.",
+    "ru-RU": "Ссылки на соглашения недоступны в этом приложении.",
+    "it-IT": "I link agli accordi non sono disponibili in questa app.",
+    "fr-FR": "Les liens d'accord ne sont pas disponibles dans cette application.",
+    "de-DE": "Vereinbarungslinks sind in dieser App nicht verfügbar.",
+    "es-ES": "Los enlaces de acuerdos no están disponibles en esta aplicación.",
+    "tr-TR": "Anlaşma bağlantıları bu uygulamada kullanılamaz.",
+    "nl-NL": "Overeenkomstlinks zijn niet beschikbaar in deze app.",
+  },
+  "link-agreements-need-advanced-mode": {
+    "en-US":
+      "Agreement links open only in Advanced mode. Switch to Advanced mode, then open the link again.",
+    "ru-RU":
+      "Ссылки на соглашения открываются только в расширенном режиме. Включите расширенный режим, затем снова откройте ссылку.",
+    "it-IT":
+      "I link agli accordi si aprono solo in modalità Avanzata. Passa alla modalità Avanzata, poi apri di nuovo il link.",
+    "fr-FR":
+      "Les liens d'accord s'ouvrent uniquement en mode Avancé. Passez en mode Avancé, puis rouvrez le lien.",
+    "de-DE":
+      "Vereinbarungslinks öffnen sich nur im erweiterten Modus. Wechseln Sie in den erweiterten Modus und öffnen Sie den Link dann erneut.",
+    "es-ES":
+      "Los enlaces de acuerdos solo se abren en el modo Avanzado. Cambie al modo Avanzado y vuelva a abrir el enlace.",
+    "tr-TR":
+      "Anlaşma bağlantıları yalnızca Gelişmiş modda açılır. Gelişmiş moda geçin, ardından bağlantıyı yeniden açın.",
+    "nl-NL":
+      "Overeenkomstlinks openen alleen in de geavanceerde modus. Schakel over naar de geavanceerde modus en open de link daarna opnieuw.",
+  },
+  "link-read-failed": {
+    "en-US": "Unyt could not read what this link needs from the network. Open the link again.",
+    "ru-RU": "Unyt не удалось прочитать из сети данные для этой ссылки. Откройте ссылку снова.",
+    "it-IT":
+      "Unyt non è riuscito a leggere dalla rete i dati di questo link. Apri di nuovo il link.",
+    "fr-FR": "Unyt n'a pas pu lire sur le réseau les données de ce lien. Rouvrez le lien.",
+    "de-DE":
+      "Unyt konnte die Daten für diesen Link nicht aus dem Netzwerk lesen. Öffnen Sie den Link erneut.",
+    "es-ES": "Unyt no pudo leer de la red los datos de este enlace. Vuelva a abrir el enlace.",
+    "tr-TR": "Unyt bu bağlantının verilerini ağdan okuyamadı. Bağlantıyı yeniden açın.",
+    "nl-NL":
+      "Unyt kon de gegevens voor deze link niet uit het netwerk lezen. Open de link opnieuw.",
+  },
+  "link-transaction-not-found": {
+    "en-US":
+      "This network does not have the transaction {value} yet. A new transaction takes time to reach every device, so open the link again later.",
+    "ru-RU":
+      "В этой сети пока нет транзакции {value}. Новой транзакции нужно время, чтобы дойти до всех устройств, поэтому откройте ссылку позже.",
+    "it-IT":
+      "Questa rete non ha ancora la transazione {value}. Una nuova transazione richiede tempo per raggiungere ogni dispositivo, quindi apri di nuovo il link più tardi.",
+    "fr-FR":
+      "Ce réseau n'a pas encore la transaction {value}. Une nouvelle transaction met du temps à atteindre chaque appareil, rouvrez donc le lien plus tard.",
+    "de-DE":
+      "Dieses Netzwerk hat die Transaktion {value} noch nicht. Eine neue Transaktion braucht Zeit, bis sie jedes Gerät erreicht. Öffnen Sie den Link später erneut.",
+    "es-ES":
+      "Esta red todavía no tiene la transacción {value}. Una transacción nueva tarda en llegar a todos los dispositivos, así que vuelva a abrir el enlace más tarde.",
+    "tr-TR":
+      "Bu ağda henüz {value} işlemi yok. Yeni bir işlemin her cihaza ulaşması zaman alır, bu yüzden bağlantıyı daha sonra yeniden açın.",
+    "nl-NL":
+      "Dit netwerk heeft de transactie {value} nog niet. Een nieuwe transactie heeft tijd nodig om elk apparaat te bereiken, dus open de link later opnieuw.",
+  },
+  "link-agreement-not-found": {
+    "en-US": "This network does not have the agreement {value}.",
+    "ru-RU": "В этой сети нет соглашения {value}.",
+    "it-IT": "Questa rete non ha l'accordo {value}.",
+    "fr-FR": "Ce réseau n'a pas l'accord {value}.",
+    "de-DE": "Dieses Netzwerk hat die Vereinbarung {value} nicht.",
+    "es-ES": "Esta red no tiene el acuerdo {value}.",
+    "tr-TR": "Bu ağda {value} anlaşması yok.",
+    "nl-NL": "Dit netwerk heeft de overeenkomst {value} niet.",
+  },
+  "link-price-table-too-old": {
+    "en-US":
+      "The network's latest price table is too old ({age}). A link with a price needs one from the last {hours} hours.",
+    "ru-RU":
+      "Последняя таблица цен сети слишком старая ({age}). Для ссылки с ценой нужна таблица за последние {hours} ч.",
+    "it-IT":
+      "L'ultima tabella dei prezzi della rete è troppo vecchia ({age}). Un link con un prezzo richiede una tabella delle ultime {hours} ore.",
+    "fr-FR":
+      "La dernière table de prix du réseau est trop ancienne ({age}). Un lien avec un prix exige une table des {hours} dernières heures.",
+    "de-DE":
+      "Die neueste Preistabelle des Netzwerks ist zu alt ({age}). Ein Link mit Preis braucht eine Tabelle aus den letzten {hours} Stunden.",
+    "es-ES":
+      "La última tabla de precios de la red es demasiado antigua ({age}). Un enlace con precio necesita una tabla de las últimas {hours} horas.",
+    "tr-TR":
+      "Ağın en son fiyat tablosu çok eski ({age}). Fiyatlı bir bağlantı için son {hours} saatin tablosu gerekir.",
+    "nl-NL":
+      "De nieuwste prijstabel van het netwerk is te oud ({age}). Een link met een prijs heeft een tabel uit de laatste {hours} uur nodig.",
+  },
+  "link-unknown-unit": {
+    "en-US": "This network does not have the unit {value}.",
+    "ru-RU": "В этой сети нет единицы {value}.",
+    "it-IT": "Questa rete non ha l'unità {value}.",
+    "fr-FR": "Ce réseau n'a pas l'unité {value}.",
+    "de-DE": "Dieses Netzwerk hat die Unit {value} nicht.",
+    "es-ES": "Esta red no tiene la unidad {value}.",
+    "tr-TR": "Bu ağda {value} birimi yok.",
+    "nl-NL": "Dit netwerk heeft de eenheid {value} niet.",
+  },
+  "link-ambiguous-unit": {
+    "en-US":
+      "More than one unit on this network matches {value}. The link must name the unit in its exact letter case.",
+    "ru-RU":
+      "В этой сети {value} соответствует нескольким единицам. Ссылка должна указывать единицу с точным регистром букв.",
+    "it-IT":
+      "Più di un'unità di questa rete corrisponde a {value}. Il link deve indicare l'unità con maiuscole e minuscole esatte.",
+    "fr-FR":
+      "Plusieurs unités de ce réseau correspondent à {value}. Le lien doit nommer l'unité en respectant exactement les majuscules et minuscules.",
+    "de-DE":
+      "Mehrere Units in diesem Netzwerk passen zu {value}. Der Link muss die Unit in genauer Groß- und Kleinschreibung nennen.",
+    "es-ES":
+      "Varias unidades de esta red coinciden con {value}. El enlace debe nombrar la unidad con las mayúsculas y minúsculas exactas.",
+    "tr-TR":
+      "Bu ağda birden fazla birim {value} ile eşleşiyor. Bağlantı birimi tam büyük ve küçük harfleriyle belirtmelidir.",
+    "nl-NL":
+      "Meer dan één eenheid op dit netwerk komt overeen met {value}. De link moet de eenheid met exact dezelfde hoofdletters en kleine letters noemen.",
+  },
+  "link-unit-not-linkable": {
+    "en-US": "A link cannot use the unit {value}.",
+    "ru-RU": "Ссылка не может использовать единицу {value}.",
+    "it-IT": "Un link non può usare l'unità {value}.",
+    "fr-FR": "Un lien ne peut pas utiliser l'unité {value}.",
+    "de-DE": "Ein Link kann die Unit {value} nicht verwenden.",
+    "es-ES": "Un enlace no puede usar la unidad {value}.",
+    "tr-TR": "Bir bağlantı {value} birimini kullanamaz.",
+    "nl-NL": "Een link kan de eenheid {value} niet gebruiken.",
+  },
+  "link-unit-not-monetary": {
+    "en-US": "Agreement links take only units of exchange, and {value} is not one.",
+    "ru-RU": "Ссылки на соглашения принимают только единицы обмена, а {value} к ним не относится.",
+    "it-IT": "I link agli accordi accettano solo unità di scambio, e {value} non lo è.",
+    "fr-FR":
+      "Les liens d'accord n'acceptent que des unités d'échange, et {value} n'en est pas une.",
+    "de-DE": "Vereinbarungslinks nehmen nur Tauscheinheiten an, und {value} ist keine.",
+    "es-ES": "Los enlaces de acuerdos solo aceptan unidades de intercambio, y {value} no lo es.",
+    "tr-TR":
+      "Anlaşma bağlantıları yalnızca değişim birimlerini kabul eder ve {value} bunlardan biri değil.",
+    "nl-NL": "Overeenkomstlinks accepteren alleen ruileenheden, en {value} is er geen.",
+  },
+  "link-unit-repeated": {
+    "en-US": "The link names the unit {value} more than once.",
+    "ru-RU": "Ссылка указывает единицу {value} больше одного раза.",
+    "it-IT": "Il link indica l'unità {value} più di una volta.",
+    "fr-FR": "Le lien nomme l'unité {value} plus d'une fois.",
+    "de-DE": "Der Link nennt die Unit {value} mehr als einmal.",
+    "es-ES": "El enlace nombra la unidad {value} más de una vez.",
+    "tr-TR": "Bağlantı {value} birimini birden fazla kez belirtiyor.",
+    "nl-NL": "De link noemt de eenheid {value} meer dan eens.",
+  },
+  "link-unit-on-both-sides": {
+    "en-US": "The link gives and gets the same unit, {value}.",
+    "ru-RU": "Ссылка отдаёт и получает одну и ту же единицу, {value}.",
+    "it-IT": "Il link dà e riceve la stessa unità, {value}.",
+    "fr-FR": "Le lien donne et reçoit la même unité, {value}.",
+    "de-DE": "Der Link gibt und erhält dieselbe Unit, {value}.",
+    "es-ES": "El enlace da y recibe la misma unidad, {value}.",
+    "tr-TR": "Bağlantı aynı birimi, {value}, hem veriyor hem alıyor.",
+    "nl-NL": "De link geeft en krijgt dezelfde eenheid, {value}.",
+  },
+  "link-bad-number": {
+    "en-US": "{value} is not an amount above zero.",
+    "ru-RU": "{value} не является суммой больше нуля.",
+    "it-IT": "{value} non è un importo maggiore di zero.",
+    "fr-FR": "{value} n'est pas un montant supérieur à zéro.",
+    "de-DE": "{value} ist kein Betrag über null.",
+    "es-ES": "{value} no es un importe mayor que cero.",
+    "tr-TR": "{value} sıfırdan büyük bir tutar değil.",
+    "nl-NL": "{value} is geen bedrag boven nul.",
+  },
+  "link-too-many-decimals": {
+    "en-US": "{value} has more decimal places than its unit allows.",
+    "ru-RU": "В {value} больше знаков после запятой, чем допускает единица.",
+    "it-IT": "{value} ha più cifre decimali di quante ne consenta la sua unità.",
+    "fr-FR": "{value} a plus de décimales que son unité n'en permet.",
+    "de-DE": "{value} hat mehr Nachkommastellen, als die Unit erlaubt.",
+    "es-ES": "{value} tiene más decimales de los que permite su unidad.",
+    "tr-TR": "{value}, biriminin izin verdiğinden fazla ondalık basamak içeriyor.",
+    "nl-NL": "{value} heeft meer decimalen dan de eenheid toestaat.",
+  },
+  "link-no-price-table": {
+    "en-US": "This network has no price table, so the price {value} cannot become an amount.",
+    "ru-RU": "В этой сети нет таблицы цен, поэтому цену {value} нельзя перевести в сумму.",
+    "it-IT":
+      "Questa rete non ha una tabella dei prezzi, quindi il prezzo {value} non può diventare un importo.",
+    "fr-FR":
+      "Ce réseau n'a pas de table de prix, donc le prix {value} ne peut pas devenir un montant.",
+    "de-DE":
+      "Dieses Netzwerk hat keine Preistabelle, daher kann der Preis {value} nicht in einen Betrag umgerechnet werden.",
+    "es-ES":
+      "Esta red no tiene tabla de precios, así que el precio {value} no puede convertirse en un importe.",
+    "tr-TR": "Bu ağın fiyat tablosu yok, bu yüzden {value} fiyatı bir tutara dönüştürülemez.",
+    "nl-NL": "Dit netwerk heeft geen prijstabel, dus de prijs {value} kan geen bedrag worden.",
+  },
+  "link-currency-not-in-price-table": {
+    "en-US": "The network's price table does not list the currency {value}.",
+    "ru-RU": "В таблице цен сети нет валюты {value}.",
+    "it-IT": "La tabella dei prezzi della rete non elenca la valuta {value}.",
+    "fr-FR": "La table de prix du réseau ne liste pas la devise {value}.",
+    "de-DE": "Die Preistabelle des Netzwerks führt die Währung {value} nicht.",
+    "es-ES": "La tabla de precios de la red no incluye la moneda {value}.",
+    "tr-TR": "Ağın fiyat tablosunda {value} para birimi yok.",
+    "nl-NL": "De prijstabel van het netwerk vermeldt de valuta {value} niet.",
+  },
+  "link-bad-rate": {
+    "en-US": "The network's price table has no usable rate for the currency {value}.",
+    "ru-RU": "В таблице цен сети нет пригодного курса для валюты {value}.",
+    "it-IT": "La tabella dei prezzi della rete non ha un tasso utilizzabile per la valuta {value}.",
+    "fr-FR": "La table de prix du réseau n'a pas de taux utilisable pour la devise {value}.",
+    "de-DE": "Die Preistabelle des Netzwerks hat keinen brauchbaren Kurs für die Währung {value}.",
+    "es-ES":
+      "La tabla de precios de la red no tiene un tipo de cambio válido para la moneda {value}.",
+    "tr-TR": "Ağın fiyat tablosunda {value} para birimi için kullanılabilir bir kur yok.",
+    "nl-NL": "De prijstabel van het netwerk heeft geen bruikbare koers voor de valuta {value}.",
+  },
+  "link-no-unit-price": {
+    "en-US": "The network's price table has no price for the unit {value}.",
+    "ru-RU": "В таблице цен сети нет цены для единицы {value}.",
+    "it-IT": "La tabella dei prezzi della rete non ha un prezzo per l'unità {value}.",
+    "fr-FR": "La table de prix du réseau n'a pas de prix pour l'unité {value}.",
+    "de-DE": "Die Preistabelle des Netzwerks hat keinen Preis für die Unit {value}.",
+    "es-ES": "La tabla de precios de la red no tiene precio para la unidad {value}.",
+    "tr-TR": "Ağın fiyat tablosunda {value} birimi için fiyat yok.",
+    "nl-NL": "De prijstabel van het netwerk heeft geen prijs voor de eenheid {value}.",
+  },
+  "link-bad-unit-price": {
+    "en-US": "The network's price table has no usable price for the unit {value}.",
+    "ru-RU": "В таблице цен сети нет пригодной цены для единицы {value}.",
+    "it-IT": "La tabella dei prezzi della rete non ha un prezzo utilizzabile per l'unità {value}.",
+    "fr-FR": "La table de prix du réseau n'a pas de prix utilisable pour l'unité {value}.",
+    "de-DE": "Die Preistabelle des Netzwerks hat keinen brauchbaren Preis für die Unit {value}.",
+    "es-ES": "La tabla de precios de la red no tiene un precio válido para la unidad {value}.",
+    "tr-TR": "Ağın fiyat tablosunda {value} birimi için kullanılabilir bir fiyat yok.",
+    "nl-NL": "De prijstabel van het netwerk heeft geen bruikbare prijs voor de eenheid {value}.",
+  },
+  "link-already-ran": {
+    "en-US": "This agreement runs only once, and it already ran.",
+    "ru-RU": "Это соглашение выполняется только один раз, и оно уже выполнено.",
+    "it-IT": "Questo accordo viene eseguito una sola volta, ed è già stato eseguito.",
+    "fr-FR": "Cet accord ne s'exécute qu'une fois, et il a déjà été exécuté.",
+    "de-DE": "Diese Vereinbarung wird nur einmal ausgeführt, und sie wurde bereits ausgeführt.",
+    "es-ES": "Este acuerdo se ejecuta solo una vez y ya se ejecutó.",
+    "tr-TR": "Bu anlaşma yalnızca bir kez çalışır ve zaten çalıştı.",
+    "nl-NL": "Deze overeenkomst wordt maar één keer uitgevoerd en is al uitgevoerd.",
+  },
+  "link-unknown-role": {
+    "en-US": "This agreement has no role {value}.",
+    "ru-RU": "В этом соглашении нет роли {value}.",
+    "it-IT": "Questo accordo non ha il ruolo {value}.",
+    "fr-FR": "Cet accord n'a pas de rôle {value}.",
+    "de-DE": "Diese Vereinbarung hat keine Rolle {value}.",
+    "es-ES": "Este acuerdo no tiene el rol {value}.",
+    "tr-TR": "Bu anlaşmada {value} rolü yok.",
+    "nl-NL": "Deze overeenkomst heeft geen rol {value}.",
+  },
+  "link-wrong-role-kind": {
+    "en-US": "The role {value} does not fit this kind of agreement link.",
+    "ru-RU": "Роль {value} не подходит для такого типа ссылки на соглашение.",
+    "it-IT": "Il ruolo {value} non è adatto a questo tipo di link all'accordo.",
+    "fr-FR": "Le rôle {value} ne convient pas à ce type de lien d'accord.",
+    "de-DE": "Die Rolle {value} passt nicht zu dieser Art von Vereinbarungslink.",
+    "es-ES": "El rol {value} no corresponde a este tipo de enlace de acuerdo.",
+    "tr-TR": "{value} rolü bu tür anlaşma bağlantısına uymuyor.",
+    "nl-NL": "De rol {value} past niet bij dit soort overeenkomstlink.",
+  },
+  "link-not-your-role": {
+    "en-US": "You cannot act in the role {value} on this agreement.",
+    "ru-RU": "Вы не можете действовать в роли {value} в этом соглашении.",
+    "it-IT": "Non puoi agire nel ruolo {value} in questo accordo.",
+    "fr-FR": "Vous ne pouvez pas agir dans le rôle {value} de cet accord.",
+    "de-DE": "Sie können in dieser Vereinbarung nicht in der Rolle {value} handeln.",
+    "es-ES": "No puede actuar en el rol {value} de este acuerdo.",
+    "tr-TR": "Bu anlaşmada {value} rolünde işlem yapamazsınız.",
+    "nl-NL": "U kunt in deze overeenkomst niet optreden in de rol {value}.",
+  },
+  "link-no-invoice-input": {
+    "en-US": "This role requests no amount on this agreement, but the link gives one in {value}.",
+    "ru-RU": "Эта роль не запрашивает сумму в этом соглашении, но ссылка указывает её в {value}.",
+    "it-IT":
+      "Questo ruolo non richiede un importo in questo accordo, ma il link ne indica uno in {value}.",
+    "fr-FR":
+      "Ce rôle ne demande aucun montant dans cet accord, mais le lien en donne un dans {value}.",
+    "de-DE":
+      "Diese Rolle fordert in dieser Vereinbarung keinen Betrag an, aber der Link gibt einen in {value} an.",
+    "es-ES":
+      "Este rol no solicita ningún importe en este acuerdo, pero el enlace indica uno en {value}.",
+    "tr-TR":
+      "Bu rol bu anlaşmada tutar istemiyor, ancak bağlantı {value} içinde bir tutar veriyor.",
+    "nl-NL":
+      "Deze rol vraagt in deze overeenkomst geen bedrag, maar de link geeft er een in {value}.",
+  },
+  "link-not-an-input": {
+    "en-US": "{value} is not an input this role gives on this agreement.",
+    "ru-RU": "{value} не является входными данными, которые эта роль передаёт в этом соглашении.",
+    "it-IT": "{value} non è un input fornito da questo ruolo in questo accordo.",
+    "fr-FR": "{value} n'est pas une entrée que ce rôle fournit dans cet accord.",
+    "de-DE": "{value} ist keine Eingabe, die diese Rolle in dieser Vereinbarung liefert.",
+    "es-ES": "{value} no es una entrada que este rol proporcione en este acuerdo.",
+    "tr-TR": "{value}, bu rolün bu anlaşmada sağladığı bir girdi değil.",
+    "nl-NL": "{value} is geen invoer die deze rol in deze overeenkomst levert.",
+  },
+  "link-wrong-type": {
+    "en-US": "The input {value} has the wrong type for this agreement.",
+    "ru-RU": "Входные данные {value} имеют неверный тип для этого соглашения.",
+    "it-IT": "L'input {value} ha il tipo sbagliato per questo accordo.",
+    "fr-FR": "L'entrée {value} n'a pas le bon type pour cet accord.",
+    "de-DE": "Die Eingabe {value} hat den falschen Typ für diese Vereinbarung.",
+    "es-ES": "La entrada {value} tiene el tipo incorrecto para este acuerdo.",
+    "tr-TR": "{value} girdisi bu anlaşma için yanlış türde.",
+    "nl-NL": "De invoer {value} heeft het verkeerde type voor deze overeenkomst.",
+  },
+  "link-agreement-not-public": {
+    "en-US": "Agreement links open only public agreements, and {value} is not one.",
+    "ru-RU":
+      "Ссылки на соглашения открывают только общедоступные соглашения, а {value} к ним не относится.",
+    "it-IT": "I link agli accordi aprono solo accordi pubblici, e {value} non lo è.",
+    "fr-FR": "Les liens d'accord n'ouvrent que des accords publics, et {value} n'en est pas un.",
+    "de-DE": "Vereinbarungslinks öffnen nur öffentliche Vereinbarungen, und {value} ist keine.",
+    "es-ES": "Los enlaces de acuerdos solo abren acuerdos públicos, y {value} no lo es.",
+    "tr-TR":
+      "Anlaşma bağlantıları yalnızca genel anlaşmaları açar ve {value} bunlardan biri değil.",
+    "nl-NL": "Overeenkomstlinks openen alleen openbare overeenkomsten, en {value} is er geen.",
+  },
+  "link-input-not-linkable": {
+    "en-US": "A link cannot fill the input {value}.",
+    "ru-RU": "Ссылка не может заполнить входные данные {value}.",
+    "it-IT": "Un link non può compilare l'input {value}.",
+    "fr-FR": "Un lien ne peut pas remplir l'entrée {value}.",
+    "de-DE": "Ein Link kann die Eingabe {value} nicht ausfüllen.",
+    "es-ES": "Un enlace no puede rellenar la entrada {value}.",
+    "tr-TR": "Bir bağlantı {value} girdisini dolduramaz.",
+    "nl-NL": "Een link kan de invoer {value} niet invullen.",
+  },
+  "link-value-not-usable": {
+    "en-US": "Unyt cannot use this value from the link: {value}.",
+    "ru-RU": "Unyt не может использовать это значение из ссылки: {value}.",
+    "it-IT": "Unyt non può usare questo valore del link: {value}.",
+    "fr-FR": "Unyt ne peut pas utiliser cette valeur du lien : {value}.",
+    "de-DE": "Unyt kann diesen Wert aus dem Link nicht verwenden: {value}.",
+    "es-ES": "Unyt no puede usar este valor del enlace: {value}.",
+    "tr-TR": "Unyt bağlantıdaki bu değeri kullanamaz: {value}.",
+    "nl-NL": "Unyt kan deze waarde uit de link niet gebruiken: {value}.",
   },
 };

@@ -3,22 +3,12 @@ import {
   buildReferenceCurrencyState,
   convertFromSheetReference,
   getCurrencyDisplayName,
+  getSheetRateText,
   getSheetRateToCurrency,
   requestFallbackRateForSheet,
 } from "../fiat-currencies";
 import { seedFxRate } from "../../__test-utils__/fx-rate-cache";
 import type { ConversionSheetExt } from "../../types/conversion";
-
-/**
- * Regression coverage for the primary-path twin of the FX glyph-vs-code bug.
- * The pricing oracle emits the sheet's reference unit as a display glyph
- * ({ symbol: "$", name: "US Dollar" }, see pricing_oracle/src/output.rs), never
- * an ISO code. These helpers used to compare ISO targets against that raw glyph,
- * so for a USD user `getSheetRateToCurrency(sheet, "USD")` returned null (masked
- * only because the pair-based fallback returns 1), and the reference-currency
- * dropdown listed a duplicate "USD (API fallback)" alongside the real reference.
- * Routing the reference read through `referenceUnitCode(...)` resolves "$" -> "USD".
- */
 
 // Mirrors pricing_oracle output: the reference unit is the USD display glyph;
 // forex rates carry real ISO codes.
@@ -43,8 +33,6 @@ describe("fiat-currencies reference-unit resolution (glyph -> ISO code)", () => 
   describe("getSheetRateToCurrency / convertFromSheetReference", () => {
     it("resolves the USD reference for a USD user without leaning on the fallback (was null)", () => {
       const sheet = usdSheet();
-      // The reference glyph "$" resolves to the ISO code "USD", so a USD target
-      // matches the reference and yields the identity rate 1, not null.
       expect(getSheetRateToCurrency(sheet, "USD")).toBe(1);
       expect(convertFromSheetReference(100, sheet, "USD")).toBe(100);
     });
@@ -58,6 +46,12 @@ describe("fiat-currencies reference-unit resolution (glyph -> ISO code)", () => 
     it("returns null for a currency the sheet does not cover", () => {
       expect(getSheetRateToCurrency(usdSheet(), "JPY")).toBeNull();
     });
+
+    it("reads the same rate as the sheet's text, for exact arithmetic", () => {
+      expect(getSheetRateText(usdSheet(), "usd")).toBe("1");
+      expect(getSheetRateText(usdSheet(), "eur")).toBe("0.9");
+      expect(getSheetRateText(usdSheet(), "JPY")).toBeNull();
+    });
   });
 
   describe("buildReferenceCurrencyState", () => {
@@ -68,7 +62,6 @@ describe("fiat-currencies reference-unit resolution (glyph -> ISO code)", () => 
       expect(usdOptions).toHaveLength(1);
       expect(usdOptions[0]).toEqual({ code: "USD", name: "US Dollar", source: "sheet" });
 
-      // No raw "$" glyph option, and no fallback-sourced duplicate of a listed fiat.
       expect(state.options.some(o => o.code === "$")).toBe(false);
       expect(state.options.some(o => o.source === "fallback")).toBe(false);
       expect(state.options.some(o => o.name.includes("(API fallback)"))).toBe(false);

@@ -53,7 +53,6 @@ tauri-plugin-notification = "2.4"
 tauri-plugin-dialog = "~2.6.0"
 # Opens the Android content URIs the dialog returns. No capability lists an fs permission.
 tauri-plugin-fs = "~2.5.0"
-tauri-plugin-process = "2.3"
 tauri-plugin-http = "2.3"
 tauri-plugin-shell = "2.3"
 # The fork, not the crates.io 0.2.0 release: on Android only the fork scrolls the webview
