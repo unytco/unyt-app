@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a change or new capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and why Unyt makes it hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: Say if it would change the DNA (validation rules or entry types). Those changes need agreement before any code is written.

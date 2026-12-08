@@ -1,0 +1,54 @@
+{
+  "_comment": "EXAMPLE config with placeholder secrets throughout (api_key, api_token, api_key_hash: \"...\"), not something to run as-is. roles.alliance.dna_hash below is a different kind of placeholder: an all-zero value that decodes to a well-formed 39-byte DnaHash, so it clears isValidDnaHash()'s own format check on its own, but it is not, and must never be treated as, a real release's DnaHash. The real value is release-specific (computed from that release's compiled DNA + network_seed + properties) and is published per release, not hardcoded here.",
+  "happ": {
+    "id": "unyt",
+    "name": "Unyt"
+  },
+  "auth_methods": [
+    {
+      "any_of": ["agent_allow_list", "delegated_verification", "email_code"]
+    }
+  ],
+  "email": {
+    "provider": "sendgrid",
+    "api_key": "...",
+    "from": "test.swap@holo.host"
+  },
+  "session": {
+    "store": "cloudflare-kv"
+  },
+  "membrane_proof": {
+    "enabled": true
+  },
+  "hc_auth": {
+    "url": "https://hc-auth-iroh-unyt.holochain.org/",
+    "api_token": "...",
+    "forward_claims": ["email"],
+    "required": true
+  },
+  "delegated_verification": {
+    "trusted_partners": [
+      {
+        "partner_id": "hosting.ad4m.dev",
+        "name": "AD4M Hosting",
+        "api_key_hash": "...",
+        "allowed_claims": ["email"],
+        "rate_limit": 100,
+        "rate_limit_window_minutes": 60
+      }
+    ],
+    "max_verification_age_hours": 24
+  },
+  "roles": {
+    "alliance": {
+      "dna_hash": "uhC0kAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "modifiers": {
+        "network_seed": "z",
+        "properties": {}
+      }
+    }
+  },
+  "port": 3000,
+  "linker_registrations": [],
+  "allowed_agents": []
+}

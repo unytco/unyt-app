@@ -1,0 +1,18 @@
+---
+manifest_version: "0"
+name: alliance
+integrity:
+  network_seed: 00000000-0000-0000-0000-000000000000
+  properties: ~
+  zomes:
+    - name: transactor_integrity
+      hash: ~
+      path: "../../../target/wasm32-unknown-unknown/release/transactor_integrity.wasm"
+      dependencies: ~
+coordinator:
+  zomes:
+    - name: transactor
+      hash: ~
+      path: "../../../target/wasm32-unknown-unknown/release/transactor.wasm"
+      dependencies:
+        - name: transactor_integrity

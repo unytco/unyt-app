@@ -1,0 +1,60 @@
+{
+  "id": "barcelona",
+  "displayName": "Barcelona Manejuntos",
+  "basic_properties": {
+    "name": "Barcelona Manejuntos",
+    "abbreviation": "BCN",
+    "description": "Barcelona ride-sharing coop",
+    "url": "https://bcn-rides.unyt.dev",
+    "theme": "#cc6c06"
+  },
+  "unit_definitions": [
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "BA-Min",
+      "unit_name": "Minutes",
+      "unit_description": "Number of minutes driving",
+      "unit_color": "#cc6c06"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "BA-Km",
+      "unit_name": "Kilometers",
+      "unit_description": "Distance in kilometers",
+      "unit_color": "#cc6c06"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "BA-Tolls",
+      "unit_name": "Tolls",
+      "unit_description": "Tolls price",
+      "unit_color": "#cc6c06"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "BA-Surge",
+      "unit_name": "Surge Price",
+      "unit_description": "Surge price",
+      "unit_color": "#cc6c06"
+    }
+  ],
+  "definition": {
+    "duration_days": 180
+  }
+}

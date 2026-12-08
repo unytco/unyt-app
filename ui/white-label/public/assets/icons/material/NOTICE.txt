@@ -1,0 +1,10 @@
+The icons in outlined/ come from two sets.
+
+arrow-left-right.svg, box-arrow-in-down-left.svg, box-arrow-in-left.svg,
+box-arrow-right.svg, box-arrow-up-right.svg, coin.svg and funnel.svg are
+Bootstrap Icons (https://github.com/twbs/icons), under the MIT License in
+Bootstrap-Icons-LICENSE.txt.
+
+Every other icon is from Google's Material Symbols and Material Icons
+(https://github.com/google/material-design-icons), under the Apache License,
+Version 2.0, in Apache-2.0.txt.

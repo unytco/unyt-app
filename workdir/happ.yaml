@@ -1,0 +1,17 @@
+---
+manifest_version: "0"
+name: unyt
+description: ~
+roles:
+  - name: alliance
+    provisioning:
+      strategy: create
+      deferred: false
+    dna:
+      path: "../dnas/alliance/workdir/alliance.dna"
+      modifiers:
+        network_seed: ~
+        properties: ~
+      installed_hash: ~
+      clone_limit: 5000
+allow_deferred_memproofs: false

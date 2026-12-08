@@ -1,0 +1,142 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Queued, not cancelled: cancelling a run midway through publishing can leave a tag with no assets.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # A merge into main is usually not a release. Deciding that in its own cheap job keeps the nix
+  # build off every unrelated merge.
+  check:
+    # workflow_dispatch can be fired from any branch. A release only ever comes from main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.decide.outputs.version }}
+      needed: ${{ steps.decide.outputs.needed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Decide whether this version is already released
+        id: decide
+        run: |
+          # The app's own version, asserted against every other place it is written. A disagreement
+          # fails here, before anything is built or tagged.
+          version="$(scripts/check-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already tagged. Nothing to release."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$version has no tag. Releasing it."
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Everything that runs foreign code lives here, with read-only contents. The build never holds
+  # anything that could create a tag or move an asset.
+  build:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+
+      # The nix store plus node_modules do not both fit beside the runner's preinstalled
+      # toolchains: yarn install died with ENOSPC here. None of this is used by the build.
+      - name: Free disk space
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+      - name: Install nix
+        uses: cachix/install-nix-action@ba0dd844c9180cbf77aa72a116d6fbc515d0e87b # v27
+        with:
+          install_url: https://releases.nixos.org/nix/nix-2.23.2/install
+
+      - uses: cachix/cachix-action@ad2ddac53f961de1989924296a1f236fcfbaa4fc # v15
+        with:
+          name: holochain-ci
+          # Same extra cache the sandbox pulls, so the toolchain is fetched rather than built.
+          extraPullNames: darksoil-studio
+
+      - name: Build the release artifacts
+        run: nix develop --command bash -c "make package"
+
+      - name: Stage the payload and its release notes
+        # Through env, not `${{ }}`, which would splice the value in before bash sees a quote.
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir -p release
+          cp workdir/unyt.happ workdir/unyt.webhapp dnas/alliance/workdir/alliance.dna release/
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" {p=1; next}
+            p && /^## \[/ {exit}
+            p {print}
+          ' CHANGELOG.md > release/release_notes.txt
+          if [ ! -s release/release_notes.txt ]; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section to release"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-payload
+          path: release/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job that can write. It runs no repository code and never checks the tree out: it takes
+  # the built payload and turns it into a release.
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload
+          path: release
+
+      # Made with the job token, so its tag starts no workflow run.
+      - name: Create the release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          # Unset, the tag is cut on the default branch's head, which can be past the commit whose
+          # artifacts were just built.
+          target_commitish: ${{ github.sha }}
+          # A missing artifact must fail before the tag exists, or the version can never be re-cut.
+          fail_on_unmatched_files: true
+          files: |
+            release/unyt.happ
+            release/unyt.webhapp
+            release/alliance.dna
+          body_path: release/release_notes.txt
+          tag_name: v${{ needs.check.outputs.version }}
+          name: v${{ needs.check.outputs.version }}

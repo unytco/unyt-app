@@ -1,0 +1,125 @@
+name: "UI: integration tests"
+
+# Builds the real desktop app with the conductor mocked and drives it through tauri-driver
+# and WebdriverIO in a real WebKitGTK webview. It runs once a PR is approved, and main
+# requires it before a merge. Backend correctness is HC sweettest's.
+on:
+  pull_request_review:
+    types: [submitted]
+  # Weekly on main, so the cache a run after an approval restores stays warm: only a run
+  # on main saves it.
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A review that is not an approval runs nothing, so it takes a group of its own and
+  # cancels no approved run.
+  group: ${{ github.workflow }}-${{ (github.event_name != 'pull_request_review' || github.event.review.state == 'approved') && (github.event.pull_request.number || github.ref) || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  tauri-ui-tests:
+    if: github.event_name != 'pull_request_review' || (github.event.review.state == 'approved' && github.event.pull_request.base.ref == 'main')
+    # The one-entry matrix is for the name: a skipped matrix job reports under it
+    # unexpanded, so a review that is not an approval never reports this required check
+    # as passed.
+    name: "UI: ${{ matrix.suite }}"
+    strategy:
+      matrix:
+        suite: [integration tests]
+    # Ubuntu 26.04 has no webkit2gtk-driver package.
+    runs-on: ubuntu-24.04
+    # Covers a cold build of the whole workspace, the mock tiers and setup.
+    timeout-minutes: 150
+    env:
+      # No debug info: it cuts compile time and the target/ the cache saves, and costs only
+      # line numbers in backtraces.
+      RUSTFLAGS: "-C debuginfo=0 -C strip=symbols"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check the merge commit is of the PR head
+        # An approval runs on the merge commit GitHub last built, and its check reports on
+        # the PR head, so a merge commit of an older head would report the wrong result.
+        if: github.event_name == 'pull_request_review'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
+
+      - name: Install nix
+        uses: cachix/install-nix-action@ba0dd844c9180cbf77aa72a116d6fbc515d0e87b # v27
+        with:
+          install_url: https://releases.nixos.org/nix/nix-2.23.2/install
+
+      - uses: cachix/cachix-action@ad2ddac53f961de1989924296a1f236fcfbaa4fc # v15
+        with:
+          name: holochain-ci
+
+      - name: Free disk space
+        # A cold run fills about 12 GB and the runner starts with 13 free. Removing .NET and
+        # Haskell takes about 10 seconds and frees about 10 GB more.
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      # tauri-driver needs a virtual display. The nix shell provides WebKitWebDriver, and the
+      # system one is a fallback.
+      - name: Install xvfb + WebKit WebDriver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb webkit2gtk-driver
+
+      - name: Cache cargo dependencies
+        # Its own key, apart from rust.yaml's, so the large Tauri target/ does not
+        # crowd out the caches the Rust jobs restore.
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: tauri-ui
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install tauri-driver
+        # Built outside the nix shell, so it links the runner's glibc and the cached copy
+        # in ~/.cargo/bin still runs after a flake.lock update.
+        run: cargo install tauri-driver --version 2.1.0 --locked
+
+      - name: Install UI-test node deps
+        run: npm --prefix tauri-ui-tests ci
+
+      # `yarn tauri build` runs the tauri CLI from the app's own node_modules, which the step
+      # above does not install. hc-spin's native helper wants node 24, and the nix shell has 22.
+      - name: Install app node deps (yarn workspace)
+        run: nix develop --command bash -c "yarn install --frozen-lockfile --ignore-engines"
+
+      # Cheap fail-fast: a type error in a spec/helper should not cost two app builds.
+      - name: Type-check the suite
+        run: npm --prefix tauri-ui-tests run check
+
+      # `make tauri-test` builds the mock binary once and runs every mocked-* spec and
+      # quick-start scenario off it, so a new spec or scenario needs no edit here. The
+      # real-conductor smoke (`make tauri-test-smoke`) runs on demand only.
+      - name: Run the Tauri UI mock suite (make tauri-test)
+        timeout-minutes: 120
+        env:
+          # Mock boot is fast, so this is headroom for the app build and xvfb.
+          UNYT_UI_TEST_BOOT_TIMEOUT_MS: "240000"
+        run: |
+          export CARGO_HOME="$HOME/.cargo"
+          xvfb-run -a nix develop --command bash -c "make tauri-test"
+
+      - name: Upload WDIO artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tauri-ui-tests-logs
+          path: |
+            tauri-ui-tests/logs/
+          if-no-files-found: ignore

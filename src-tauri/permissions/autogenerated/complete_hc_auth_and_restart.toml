@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-complete-hc-auth-and-restart"
+description = "Enables the complete_hc_auth_and_restart command without any pre-configured scope."
+commands.allow = ["complete_hc_auth_and_restart"]
+
+[[permission]]
+identifier = "deny-complete-hc-auth-and-restart"
+description = "Denies the complete_hc_auth_and_restart command without any pre-configured scope."
+commands.deny = ["complete_hc_auth_and_restart"]

@@ -1,0 +1,13 @@
+[target.wasm32-unknown-unknown]
+# Host functions are imported from the conductor at instantiation, so the linker turns the
+# undefined symbols into imports.
+rustflags = ["--cfg", "getrandom_backend=\"custom\"", "-C", "link-arg=--import-undefined"]
+
+# rhai's ahash takes its hasher keys from const-random in the wasm build, so they
+# land in the integrity wasm. This seed fixes them: changing it changes the DNA hash.
+[env]
+CONST_RANDOM_SEED = { value = "unyt", force = true }
+
+# tauri-build 2.6 links the VC runtime statically only with this set, and the tauri CLI
+# does not set it. It can go at tauri-build 2.7, which reads build.windows.staticVCRuntime.
+STATIC_VCRUNTIME = "true"

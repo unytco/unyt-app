@@ -1,0 +1,28 @@
+{
+  "id": "yolofuel",
+  "displayName": "YoloFuel",
+  "basic_properties": {
+    "name": "YoloFuel",
+    "abbreviation": "YF",
+    "description": "A lane for yolo",
+    "url": "https://yolo.unyt.dev",
+    "theme": "#340082"
+  },
+  "unit_definitions": [
+    {
+      "unit_type": {
+        "MonetaryUnit": {
+          "precision": 6,
+          "is_external": false
+        }
+      },
+      "unit_symbol": "YF",
+      "unit_name": "YoloFuel",
+      "unit_description": "An internal unit for the YoloFuel Group",
+      "unit_color": "#340082"
+    }
+  ],
+  "definition": {
+    "duration_days": 30
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "id": "holo-hosting",
+  "displayName": "Holo Hosting",
+  "basic_properties": {
+    "name": "Holo Hosting",
+    "abbreviation": "Holo",
+    "description": "Community Owned Cloud Hosting Infrastructure for Decentralized Resilience",
+    "url": "https://holo.host",
+    "theme": "#02b4b3"
+  },
+  "unit_definitions": [
+    {
+      "unit_type": {
+        "MonetaryUnit": {
+          "precision": 6,
+          "is_external": true
+        }
+      },
+      "unit_symbol": "HOT",
+      "unit_name": "Holo Token",
+      "unit_description": "Holo network utility token (bridged); unit index 1",
+      "unit_color": "#02b4b3"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "GP",
+      "unit_name": "Gossip",
+      "unit_description": "EdgeNode gossip metered by the proof-of-service agreement; unit index 2",
+      "unit_color": "#4a90d9"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "ST",
+      "unit_name": "Storage",
+      "unit_description": "EdgeNode storage metered by the proof-of-service agreement; unit index 3",
+      "unit_color": "#e6a532"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "GETS",
+      "unit_name": "DHT-Gets",
+      "unit_description": "EdgeNode Holochain gets metered by the proof-of-service agreement; unit index 4",
+      "unit_color": "#7b5ea7"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "WT1",
+      "unit_name": "WindTunnel 1",
+      "unit_description": "Reserved WindTunnel metering placeholder; unit index 5",
+      "unit_color": "#3aa6a0"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "WT2",
+      "unit_name": "WindTunnel 2",
+      "unit_description": "Reserved WindTunnel metering placeholder; unit index 6",
+      "unit_color": "#2f857f"
+    }
+  ],
+  "definition": {
+    "duration_days": 365
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "name": "unyt",
+  "version": "0.0.0",
+  "private": true,
+  "license": "FSL-1.1-ALv2",
+  "workspaces": [
+    "ui/white-label"
+  ],
+  "scripts": {
+    "test": "yarn build:zomes && hc app pack workdir --recursive && yarn workspace tests test",
+    "start": "AGENTS=${AGENTS:-2} BOOTSTRAP_PORT=$(get-port) SIGNAL_PORT=$(get-port) yarn network",
+    "start:zero": "AGENTS=${AGENTS:-2} BOOTSTRAP_PORT=$(get-port) SIGNAL_PORT=$(get-port) yarn network:zero",
+    "start:bridging": "AGENTS=${AGENTS:-2} BOOTSTRAP_PORT=$(get-port) SIGNAL_PORT=$(get-port) yarn network:bridging",
+    "network:bridging": "hc sandbox clean && yarn build:happ && UI_PORT=$(get-port) concurrently \"yarn workspace ${UI_SKIN:-white-label} start\" \"yarn launch:happ:bridging\"",
+    "launch:happ:bridging": "concurrently \"kitsune2-bootstrap-srv --listen \"127.0.0.1:$BOOTSTRAP_PORT\"\" \"hc-spin -n 2 --network-seeds seed1,seed2 --single-conductor --bootstrap-url \"http://127.0.0.1:$BOOTSTRAP_PORT\" --signaling-url \"http://127.0.0.1:$BOOTSTRAP_PORT\" --ui-port $UI_PORT workdir/unyt.happ\" \"hc-spin -n 2 --network-seeds seed1,seed2 --single-conductor --bootstrap-url \"http://127.0.0.1:$BOOTSTRAP_PORT\" --signaling-url \"http://127.0.0.1:$BOOTSTRAP_PORT\" --ui-port $UI_PORT workdir/unyt.happ\" ",
+    "network": "hc sandbox clean && yarn build:happ && UI_PORT=$(get-port) concurrently \"yarn workspace ${UI_SKIN:-white-label} start\" \"yarn launch:happ\"",
+    "launch:happ": "hc-spin -n $AGENTS --ui-port $UI_PORT workdir/unyt.happ",
+    "network:zero": "hc sandbox clean && yarn build:happ && UI_PORT=$(get-port) concurrently \"yarn workspace ${UI_SKIN:-white-label} start\" \"yarn launch:happ:zero\"",
+    "launch:happ:zero": "concurrently \"kitsune2-bootstrap-srv --listen \"127.0.0.1:$BOOTSTRAP_PORT\"\" \"hc-spin -n $AGENTS --bootstrap-url \"http://127.0.0.1:$BOOTSTRAP_PORT\" --signaling-url \"ws://127.0.0.1:$BOOTSTRAP_PORT\" --ui-port $UI_PORT workdir/unyt.happ\" \"hc-spin -n 1 --bootstrap-url \"http://127.0.0.1:$BOOTSTRAP_PORT\" --signaling-url \"ws://127.0.0.1:$BOOTSTRAP_PORT\" --ui-port $UI_PORT -t 0 workdir/unyt.happ\" ",
+    "launch:ui": "yarn build:happ && UI_PORT=1420 concurrently \"yarn workspace ${UI_SKIN:-white-label} start\" ",
+    "build:ui": "yarn workspace ${UI_SKIN:-white-label} package",
+    "package": "yarn build:happ && yarn workspace ${UI_SKIN:-white-label} package && hc web-app pack workdir --recursive",
+    "build:happ": "yarn build:dnas && hc app pack workdir --recursive",
+    "build:dnas": "yarn build:zomes && hc dna pack dnas/alliance/workdir",
+    "build:zomes": "CARGO_TARGET_DIR=target CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS=\"--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo\" cargo build --workspace --exclude unyt-app --exclude unyt_cli --exclude sweettest --release --target wasm32-unknown-unknown",
+    "tauri": "tauri",
+    "launch:tauri": "bash scripts/dev-sandbox.sh solo env AGENT_ID=solo UNYT_JOINING_SERVICE_URL= VITE_MIGRATION_SERVICE_URL= yarn tauri dev",
+    "launch:tauri:multi": "concurrently \"bash scripts/dev-sandbox.sh agent1 env AGENT_ID=1 UI_PORT=1420 CARGO_TARGET_DIR=target/agent1 UNYT_JOINING_SERVICE_URL= VITE_MIGRATION_SERVICE_URL= yarn tauri dev\" \"bash scripts/dev-sandbox.sh agent2 env AGENT_ID=2 UI_PORT=1421 CARGO_TARGET_DIR=target/agent2 UNYT_JOINING_SERVICE_URL= VITE_MIGRATION_SERVICE_URL= yarn tauri dev\"",
+    "launch:android": "yarn tauri android dev",
+    "weave-hash": "weave hash-webhapp 0.1.0 ./workdir/unyt.webhapp",
+    "weave-dev": " UI_PORT=1420 concurrently \"yarn workspace ${UI_SKIN:-white-label} start\" \"sleep 1 && weave --agent-idx 1 --dev-config weave_dev/config.ts\" \"sleep 10 && weave --agent-idx 2 --dev-config weave_dev/config.ts\""
+  },
+  "devDependencies": {
+    "@holochain/hc-spin": "0.700.0",
+    "@tauri-apps/cli": "^2.12.6",
+    "@theweave/cli": "0.15.19",
+    "concurrently": "^8.2.2",
+    "get-port-cli": "3.0.0"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "~2.11.0",
+    "@tauri-apps/plugin-log": "~2.8.0"
+  },
+  "resolutions": {
+    "meow": "9.0.0",
+    "vite-plugin-checker": "0.6.2",
+    "libsodium-wrappers": "0.8",
+    "@codemirror/state": "6.6.0",
+    "@codemirror/view": "6.42.0",
+    "@holochain/client": "0.21.1"
+  },
+  "overrides": {
+    "@codemirror/state": "6.6.0",
+    "@codemirror/view": "6.42.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "hcScaffold": {
+    "template": "vue"
+  }
+}

@@ -1,0 +1,107 @@
+name: "UI: unit tests"
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+
+# A new push to a PR cancels the run still in progress. A push to main runs to the end, so
+# a later push that skips the job never cancels the run that tests an earlier change.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Fast per-PR signal: Vitest unit/logic tests (happy-dom). Driving the real built
+# app is the gated `UI: integration tests` workflow (tauri-driver + WebdriverIO,
+# see tauri-ui-tests/).
+jobs:
+  # Main requires the job below, so a change outside the UI skips it here rather than with
+  # a paths filter: a skipped job reports success, a skipped workflow no check at all.
+  changes:
+    name: "UI: changed paths"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Check for a change to the UI or its inputs
+        id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        # The job runs `make ui-lint` and `make ui-test`, the UI loads its agreement
+        # templates from the library submodule, and its tests read the src-tauri files named.
+        run: >-
+          scripts/ci-changed.sh
+          ui/white-label src-tauri/tauri.conf.json src-tauri/tauri.testnet.conf.json
+          src-tauri/capabilities src-tauri/gen/schemas src-tauri/src/launch_values.rs
+          deploy/deep-link-redirect package.json yarn.lock Makefile smart_agreement_library
+          scripts/ci-changed.sh .github/workflows/white-label-ui.yaml
+
+  vitest:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.changed != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    name: "UI: unit tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The UI loads agreement templates from the smart_agreement_library
+          # submodule at test time (getAutomationTemplate globs it), so this job
+          # needs it checked out.
+          submodules: recursive
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      # setup-node's `cache: yarn` saves on every ref, so the cache is restored and
+      # saved here instead, under setup-node's key and path, and only main saves.
+      - name: Locate the yarn cache
+        id: yarn-cache
+        run: |
+          echo "dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
+          echo "key=node-cache-$RUNNER_OS-$(node -p process.arch)-yarn-${{ hashFiles('yarn.lock') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the yarn cache
+        id: yarn-restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: ${{ steps.yarn-cache.outputs.key }}
+
+      - name: Install dependencies
+        # `--ignore-engines`: @holochain/hc-spin-rust-utils (pulled in by the
+        # @holochain/hc-spin dev launcher on 0.7) declares `engines.node >= 24`,
+        # which fails the whole install with `Found incompatible module`. Node 22
+        # is deliberate — it is this package.json's own floor and what the nix dev
+        # shell ships — and hc-spin is a `yarn launch:happ` tool Vitest never loads.
+        run: yarn install --frozen-lockfile --ignore-engines
+
+      - name: Save the yarn cache
+        if: github.ref == 'refs/heads/main' && steps.yarn-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: ${{ steps.yarn-cache.outputs.key }}
+
+      - name: Lint (tsc + prettier)
+        run: make ui-lint
+
+      - name: Run unit tests
+        run: make ui-test

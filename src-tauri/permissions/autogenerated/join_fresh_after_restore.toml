@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-join-fresh-after-restore"
+description = "Enables the join_fresh_after_restore command without any pre-configured scope."
+commands.allow = ["join_fresh_after_restore"]
+
+[[permission]]
+identifier = "deny-join-fresh-after-restore"
+description = "Denies the join_fresh_after_restore command without any pre-configured scope."
+commands.deny = ["join_fresh_after_restore"]

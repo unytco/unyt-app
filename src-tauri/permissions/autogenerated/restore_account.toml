@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restore-account"
+description = "Enables the restore_account command without any pre-configured scope."
+commands.allow = ["restore_account"]
+
+[[permission]]
+identifier = "deny-restore-account"
+description = "Denies the restore_account command without any pre-configured scope."
+commands.deny = ["restore_account"]

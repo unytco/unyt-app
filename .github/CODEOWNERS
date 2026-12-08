@@ -1,0 +1,3 @@
+# Reviewers GitHub requests on every pull request. With branch protection's
+# "Require review from Code Owners", one of them must approve before merge.
+* @zo-el @artbrock @zippy

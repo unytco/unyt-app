@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-unlock-lair"
+description = "Enables the unlock_lair command without any pre-configured scope."
+commands.allow = ["unlock_lair"]
+
+[[permission]]
+identifier = "deny-unlock-lair"
+description = "Denies the unlock_lair command without any pre-configured scope."
+commands.deny = ["unlock_lair"]

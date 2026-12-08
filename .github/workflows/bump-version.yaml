@@ -1,0 +1,84 @@
+name: Prepare release
+
+# Opens a PR that sets the app's version everywhere scripts/check-version.sh reads it, and for a
+# stable version turns the changelog's Unreleased section into that version's section.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New semver version, e.g. 0.110.0 or 0.110.0-dev.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # GIT_PAT, not the job token, because it wouldn't start the other workflows on the new PR.
+      # Left persisted for the push in "Open the PR".
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.GIT_PAT }}
+
+      # Through env, not `${{ }}`, which would splice the input in before bash sees a quote.
+      - name: Set the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # The shapes the sandbox release can build: stable, or -dev.N.
+          n='(0|[1-9][0-9]*)'
+          if [[ ! "$VERSION" =~ ^$n\.$n\.$n(-dev\.$n)?$ ]]; then
+            echo "::error::'$VERSION' is not MAJOR.MINOR.PATCH with an optional -dev.N suffix"
+            exit 1
+          fi
+          old="$(scripts/check-version.sh)"
+          if [ "$old" = "$VERSION" ]; then
+            echo "::error::the app is already at $VERSION"
+            exit 1
+          fi
+
+          old_re="${old//./\\.}"
+          sed -i "s/^version = \"$old_re\"$/version = \"$VERSION\"/" Cargo.toml src-tauri/Cargo.toml
+          # In place, not through jq, which would reformat the whole file.
+          sed -i "s/^  \"version\": \"$old_re\",$/  \"version\": \"$VERSION\",/" src-tauri/tauri.conf.json
+          # Only the workspace crates' entries: a dependency already in the lock is never upgraded.
+          cargo update --workspace
+
+          # A -dev version is a throwaway build, so the changelog keeps collecting under Unreleased.
+          if [[ "$VERSION" != *-dev.* ]]; then
+            if [ "$(grep -c '^## \[Unreleased\]$' CHANGELOG.md)" != 1 ]; then
+              echo "::error::CHANGELOG.md needs exactly one '## [Unreleased]' heading"
+              exit 1
+            fi
+            sed -i "s/^## \[Unreleased\]$/## [Unreleased]\n\n### Fixed\n### Added\n### Changed\n\n## [$VERSION]/" CHANGELOG.md
+          fi
+
+          [ "$(scripts/check-version.sh)" = "$VERSION" ]
+          # The bump touches the version lines and nothing else.
+          unexpected="$(git diff -U0 -- Cargo.lock | grep '^[-+][^-+]' |
+            grep -vxF -e "-version = \"$old\"" -e "+version = \"$VERSION\"" || true)"
+          if [ -n "$unexpected" ]; then
+            echo "::error::cargo update changed more than the workspace versions in Cargo.lock:"
+            echo "$unexpected"
+            exit 1
+          fi
+          git diff --stat
+
+      - name: Open the PR
+        env:
+          VERSION: ${{ inputs.version }}
+          BASE: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GIT_PAT }}
+        run: |
+          branch="chore/release-$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "chore: release $VERSION"
+          git push origin "$branch"
+          gh pr create --base "$BASE" --head "$branch" --title "chore: release $VERSION" \
+            --body "Sets the app version to $VERSION. Opened by the Bump version workflow."

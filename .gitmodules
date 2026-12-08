@@ -1,0 +1,3 @@
+[submodule "smart_agreement_library"]
+	path = smart_agreement_library
+	url = https://github.com/unytco/smart_agreement_library.git

@@ -1,0 +1,54 @@
+# editors
+/.idea
+/.vscode
+.cursor
+# but track committed Cursor rules
+!.cursor/
+!.cursor/rules/
+!.cursor/rules/**
+
+# system files
+.DS_Store
+
+# build
+dist/
+/target/
+target
+# /.cargo/
+.tauri
+
+# wrangler local cache/state
+.wrangler/
+
+# npm 
+/**/node_modules/
+# yarn.lock is the lockfile; CI installs from it
+/package-lock.json
+
+# environment variables
+.env
+.direnv/
+
+# generated and compiled files
+*.happ
+*.webhapp
+*.zip
+*.dna
+# Legacy: build.rs used to write here; it now writes to $OUT_DIR.
+# Keep this line so stale copies on pre-migration checkouts are ignored.
+src-tauri/src/consts.rs
+
+# temporary files
+.hc*
+.running
+.hc
+.kitsune2_bootstrap_srv
+
+# joining-service config (may contain secrets like real invite codes)
+joining-config.prod.json
+signing-key.hex
+
+# Isolated per-run app data for sandboxed dev/test launches (scripts/dev-sandbox.sh)
+.dev-sandbox/
+# system-toolchain build output (create_proposal build)
+target-system/

@@ -1,0 +1,7 @@
+---
+manifest_version: "0"
+name: unyt
+ui:
+  path: "../ui/white-label/dist.zip"
+happ:
+  path: "./unyt.happ"

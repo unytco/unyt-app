@@ -1,0 +1,31 @@
+[package]
+name = "sweettest"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+anyhow = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+env_logger = { workspace = true }
+# `sweettest` is the SweetConductor test scaffolding; it is enabled here (not on the
+# workspace dep) so it only compiles into this test crate, never into the shipped
+# src-tauri binary.
+holochain = { workspace = true, features = ["sweettest"] }
+holochain_client = { workspace = true }
+holochain_nonce = { workspace = true }
+holochain_p2p = { workspace = true }
+holochain_serialized_bytes = { workspace = true }
+holochain_state = { workspace = true }
+holochain_types = { workspace = true }
+log = { workspace = true }
+rave_engine = { workspace = true }
+rmp-serde = { workspace = true }
+rstest = { workspace = true }
+semver = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+unyt_cli = { workspace = true }
+zfuel = { workspace = true }

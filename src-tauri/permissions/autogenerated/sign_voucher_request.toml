@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sign-voucher-request"
+description = "Enables the sign_voucher_request command without any pre-configured scope."
+commands.allow = ["sign_voucher_request"]
+
+[[permission]]
+identifier = "deny-sign-voucher-request"
+description = "Denies the sign_voucher_request command without any pre-configured scope."
+commands.deny = ["sign_voucher_request"]

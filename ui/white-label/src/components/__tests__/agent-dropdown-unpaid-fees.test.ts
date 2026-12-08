@@ -1,0 +1,107 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render } from "lit";
+
+/**
+ * A unit's card states what it owes in unpaid fees, in the advanced view only:
+ * the amount has already been deducted and is not spendable, so the normal view
+ * would only raise questions.
+ */
+
+const { storeState, connectionServiceStub } = vi.hoisted(() => {
+  const storeState = {
+    feesOwed: {} as Record<string, string>,
+    uiMode: 0 as number,
+  };
+  const completed = (value: unknown) => ({ get: () => ({ status: "completed", value }) });
+  return {
+    storeState,
+    connectionServiceStub: {
+      unytStore: {
+        globalUnits: completed([
+          {
+            index: 0,
+            unit_type: { MonetaryUnit: { precision: 6 } },
+            unit_symbol: "ZF",
+            unit_name: "Fuel",
+          },
+          {
+            index: 1,
+            unit_type: { MonetaryUnit: { precision: 6 } },
+            unit_symbol: "HF",
+            unit_name: "HoloFuel",
+          },
+        ]),
+        ledger: {
+          get: () => ({
+            status: "completed",
+            value: [
+              { balance: { "0": "100" }, fees_owed: storeState.feesOwed, proposed_balance: {} },
+            ],
+          }),
+        },
+        creditLimit: completed([{}]),
+        agentSettings: {
+          get: () => ({ status: "completed", value: [{ uiMode: storeState.uiMode }] }),
+        },
+        latestConversionSheet: { get: () => ({ status: "pending" }) },
+        lanes: completed([]),
+      },
+    },
+  };
+});
+
+vi.mock("../../services/client/connection-service", () => ({
+  connectionService: connectionServiceStub,
+}));
+
+import "../agent-dropdown";
+import { UiMode } from "../../services/ui-mode";
+
+function overview(): HTMLElement {
+  const el = document.createElement("agent-dropdown") as any;
+  const container = document.createElement("div");
+  render(el.renderAccountOverview(), container);
+  return container;
+}
+
+const unpaidRows = (container: HTMLElement): string[] =>
+  Array.from(container.querySelectorAll(".unit-card-row-unpaid-fees")).map(node =>
+    (node.textContent ?? "").replace(/\s+/g, " ").trim()
+  );
+
+beforeEach(() => {
+  storeState.feesOwed = {};
+  storeState.uiMode = UiMode.Advanced;
+});
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.clearAllMocks();
+});
+
+describe("agent-dropdown unpaid fees row", () => {
+  it("states what a unit owes, on that unit's card only", () => {
+    storeState.feesOwed = { "0": "2.5" };
+
+    expect(unpaidRows(overview())).toEqual(["Unpaid Fees: 2.5 ZF"]);
+  });
+
+  it("states nothing for a unit that owes nothing", () => {
+    storeState.feesOwed = {};
+
+    expect(unpaidRows(overview())).toEqual([]);
+  });
+
+  it("states nothing in the basic view", () => {
+    storeState.feesOwed = { "0": "2.5" };
+    storeState.uiMode = UiMode.Basic;
+
+    expect(unpaidRows(overview())).toEqual([]);
+  });
+
+  it("states one row per unit that owes something", () => {
+    storeState.feesOwed = { "0": "2.5", "1": "7" };
+
+    expect(unpaidRows(overview())).toEqual(["Unpaid Fees: 2.5 ZF", "Unpaid Fees: 7 HF"]);
+  });
+});

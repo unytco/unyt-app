@@ -1,0 +1,60 @@
+{
+  "id": "amsterdam",
+  "displayName": "Amsterdam AutoRit",
+  "basic_properties": {
+    "name": "Amsterdam AutoRit",
+    "abbreviation": "AMS",
+    "description": "Amsterdam driver-owned ride-sharing network",
+    "url": "https://ams-rides.unyt.dev",
+    "theme": "#78242c"
+  },
+  "unit_definitions": [
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "AM-Min",
+      "unit_name": "Minutes",
+      "unit_description": "Number of minutes driving",
+      "unit_color": "#78242c"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "AM-Km",
+      "unit_name": "Kilometers",
+      "unit_description": "Distance in kilometers",
+      "unit_color": "#78242c"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 0
+        }
+      },
+      "unit_symbol": "AM-Tolls",
+      "unit_name": "Tolls",
+      "unit_description": "Tolls price",
+      "unit_color": "#78242c"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "AM-Surge",
+      "unit_name": "Surge Price",
+      "unit_description": "Surge price",
+      "unit_color": "#78242c"
+    }
+  ],
+  "definition": {
+    "duration_days": 180
+  }
+}

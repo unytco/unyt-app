@@ -1,0 +1,24 @@
+{
+  "name": "unyt-tauri-ui-tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tauri UI tests that drive the REAL Unyt Tauri app (real WebKitGTK webview) via tauri-driver + WebdriverIO — mocked-conductor workhorse specs plus a real-conductor boot smoke. Linux/Windows only (tauri-driver has no macOS support).",
+  "type": "commonjs",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "echo 'Each tier needs its own purpose-built binary, so there is no single wdio run. Use the repo-root Makefile: `make tauri-test` for the whole suite, or a tier: `make tauri-test-mock` | `make tauri-test-quickstart` | `make tauri-test-smoke`.' && exit 1",
+    "test:mock": "wdio run wdio.conf.ts --spec 'specs/mocked-*.test.ts'",
+    "test:quickstart": "wdio run wdio.conf.ts --spec 'specs/*-quickstart.test.ts'",
+    "test:smoke": "wdio run wdio.conf.ts --spec specs/boot.test.ts --spec specs/onboarding.test.ts --spec specs/create-network.test.ts --spec specs/outside-link.test.ts"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.7",
+    "@types/node": "^20.14.0",
+    "@wdio/cli": "^9.19.0",
+    "@wdio/local-runner": "^9.19.0",
+    "@wdio/mocha-framework": "^9.19.0",
+    "@wdio/spec-reporter": "^9.19.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.4"
+  }
+}

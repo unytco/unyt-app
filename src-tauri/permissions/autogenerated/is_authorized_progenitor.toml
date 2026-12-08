@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-is-authorized-progenitor"
+description = "Enables the is_authorized_progenitor command without any pre-configured scope."
+commands.allow = ["is_authorized_progenitor"]
+
+[[permission]]
+identifier = "deny-is-authorized-progenitor"
+description = "Denies the is_authorized_progenitor command without any pre-configured scope."
+commands.deny = ["is_authorized_progenitor"]

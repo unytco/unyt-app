@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sign-reconnect-timestamp"
+description = "Enables the sign_reconnect_timestamp command without any pre-configured scope."
+commands.allow = ["sign_reconnect_timestamp"]
+
+[[permission]]
+identifier = "deny-sign-reconnect-timestamp"
+description = "Denies the sign_reconnect_timestamp command without any pre-configured scope."
+commands.deny = ["sign_reconnect_timestamp"]

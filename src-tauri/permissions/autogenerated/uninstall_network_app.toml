@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-uninstall-network-app"
+description = "Enables the uninstall_network_app command without any pre-configured scope."
+commands.allow = ["uninstall_network_app"]
+
+[[permission]]
+identifier = "deny-uninstall-network-app"
+description = "Denies the uninstall_network_app command without any pre-configured scope."
+commands.deny = ["uninstall_network_app"]

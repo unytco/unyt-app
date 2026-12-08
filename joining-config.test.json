@@ -1,0 +1,54 @@
+{
+  "happ": {
+    "id": "unyt",
+    "name": "Unyt"
+  },
+  "auth_methods": [
+    {
+      "any_of": ["agent_allow_list", "email_code", "delegated_verification"]
+    }
+  ],
+  "email": {
+    "provider": "sendgrid",
+    "api_key": "...",
+    "from": "test.swap@holo.host"
+  },
+  "session": {
+    "store": "cloudflare-kv"
+  },
+  "membrane_proof": {
+    "enabled": true,
+    "signing_key_path": "./signing-key.hex"
+  },
+  "hc_auth": {
+    "url": "https://hc-auth-iroh-unyt.holochain.org/",
+    "api_token": "...",
+    "forward_claims": ["email"],
+    "required": true
+  },
+  "delegated_verification": {
+    "trusted_partners": [
+      {
+        "partner_id": "hosting.ad4m.dev",
+        "name": "AD4M Hosting",
+        "api_key_hash": "sha256:95e2aa27a98a9609b1170d5e1619df6b48d4bca0b6c42fb32669cebe5f7150e8",
+        "allowed_claims": ["email"],
+        "rate_limit": 100,
+        "rate_limit_window_minutes": 60
+      }
+    ],
+    "max_verification_age_hours": 24
+  },
+  "roles": {
+    "alliance": {
+      "dna_hash": "uhC0kCbLXcic5XwtL1L2Jc2vvPavOWbp4BWiKwrZASTjMI0GxstF3",
+      "modifiers": {
+        "network_seed": "z",
+        "properties": {}
+      }
+    }
+  },
+  "port": 3000,
+  "linker_registrations": [],
+  "allowed_agents": []
+}

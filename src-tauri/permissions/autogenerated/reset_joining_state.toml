@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reset-joining-state"
+description = "Enables the reset_joining_state command without any pre-configured scope."
+commands.allow = ["reset_joining_state"]
+
+[[permission]]
+identifier = "deny-reset-joining-state"
+description = "Denies the reset_joining_state command without any pre-configured scope."
+commands.deny = ["reset_joining_state"]

@@ -1,0 +1,34 @@
+name = "unyt-joining"
+main = "../../../../joining-service/deploy/cloudflare/worker-entry.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+account_id = "3ad68e5ee4d2368167fa7a62d667c158"
+
+[observability]
+enabled = false
+
+# KV namespace for session storage.
+# Set `id` to this account's SESSIONS namespace via
+# `wrangler kv namespace create SESSIONS` — deploy.sh creates only the
+# preview namespace, not this prod id.
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "20f5677796c44e27be8a09d28b6e1a1a"
+preview_id = "joining-service-kv-session"
+
+# Secrets (set via deploy.sh or manually):
+#   CONFIG_JSON       — Full service config JSON
+#   SIGNING_KEY_HEX   — Ed25519 signing key for membrane proofs (optional)
+#
+# Automated deploy:
+#   ./deploy/joining/deploy.sh all --config-file joining-config.prod.json
+#
+# Manual deploy:
+#   1. cp deploy/joining/wrangler.example.toml deploy/joining/wrangler.toml
+#   2. npx wrangler kv namespace create SESSIONS -c deploy/joining/wrangler.toml
+#   3. npx wrangler secret put CONFIG_JSON -c deploy/joining/wrangler.toml
+#   4. npx wrangler deploy -c deploy/joining/wrangler.toml
+
+[vars]
+
+

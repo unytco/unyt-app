@@ -1,0 +1,132 @@
+[package]
+name = "unyt-app"
+version = "1.0.2"
+description = "Unyt"
+authors = ["Unyt Accounting Software, LTD"]
+license = "FSL-1.1-ALv2"
+repository = ""
+edition = "2021"
+rust-version = "1.80"
+build = "build.rs"
+
+[features]
+# Local-testnet build only (`make build-linux-testnet`).
+# Gates `apply_testnet_env` in lib.rs and the `UNYT_TESTNET_VERSION` read in app_config.rs.
+testnet = []
+
+[lib]
+name = "tauri_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[build-dependencies]
+tauri-build = { version = "2.4.0", default-features = false, features = [] }
+json-patch = "3"
+serde_json = "1"
+base64 = "0.22"
+minisign-verify = "0.2"
+
+[dependencies]
+tauri = { version = "2.11", features = [] }
+# Pins the production feature floor for the holochain crate that `tauri-plugin-holochain`
+# pulls in transitively: `encryption` and `wasmer-sys-cranelift` hold whatever
+# features runtime-tauri asks for. `sweettest` is deliberately absent: it is test
+# scaffolding and must never reach the shipped binary.
+holochain = { workspace = true }
+holochain_client = { version = "=0.9.1" }
+holochain_nonce = { workspace = true }
+futures = { workspace = true }
+# Migration package type (`MigrationInitRequest`) + its `SerializedBytes` encode,
+# carried as the alliance role's `init_properties` on a migrating (restore)
+# install. Same in-workspace crate the DNA + sweettest use, so the encode matches
+# the DNA's `init` decode. Pure serialization here — no hdk host call at runtime.
+rave_engine = { workspace = true }
+# The runtime-tauri input in flake.nix names the revision whose Rust toolchain built
+# dnas/alliance/build-hashes, so it can differ from this one.
+tauri-plugin-holochain = "0.2.0"
+
+# service_providers_utils = { git = "https://github.com/darksoil-studio/service-providers", branch = "main-0.6" }
+# push_notifications_service_trait = { git = "https://github.com/darksoil-studio/push-notifications-service", branch = "main-0.6" }
+# notifications_zome_trait = { git = "https://github.com/darksoil-studio/notifications-zome-trait", branch = "main-0.6" }
+# profiles_provider_zome_trait = { git = "https://github.com/darksoil-studio/profiles-zome", branch = "main-0.6" }
+# migration_zome_trait = { git = "https://github.com/darksoil-studio/migration-zome-trait", branch = "main-0.6" }
+
+image = "0.25"
+
+tauri-plugin-notification = "2.4"
+tauri-plugin-dialog = "~2.6.0"
+# Opens the Android content URIs the dialog returns. No capability lists an fs permission.
+tauri-plugin-fs = "~2.5.0"
+tauri-plugin-process = "2.3"
+tauri-plugin-http = "2.3"
+tauri-plugin-shell = "2.3"
+# The fork, not the crates.io 0.2.0 release: on Android only the fork scrolls the webview
+# to the top when the keyboard opens and reports the keyboard's height as the bottom inset.
+tauri-plugin-safe-area-insets-css = { git = "https://github.com/guillemcordoba/tauri-plugin-safe-area-insets-css", rev = "5713112d9b7c92fff23809d748853507c436bc47" }
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-log = "~2.8.0"
+
+opener = { version = "0.7", features = ["reveal"] }
+log = "0.4"
+
+tracing = "0.1"
+tracing-log = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tracing-appender = "0.2"
+
+url2 = "0.0.6"
+percent-encoding = "2"
+app_dirs2 = "2.5.5"
+tempfile = "3"
+anyhow = "1"
+chrono = { workspace = true }
+uuid = "1"
+serde = "1"
+serde_json = "1"
+# Must be the crate `YamlProperties` wraps, so the value type unifies to one copy.
+yaml_serde = "0.10"
+ndk-context = "0.1"
+
+tokio = { version = "1", features = ["full"] }
+base64 = "0.22"
+secrecy = { version = "0.8", features = ["serde"] }
+zeroize = { version = "1.8", features = ["derive"] }
+zip = { version = "=8.6.0", default-features = false }
+sha2 = "0.10"
+# Must match the lair_keystore version and features holochain_keystore uses.
+lair_keystore = { version = "=0.7.1", default-features = false, features = [
+  "rusqlite-bundled-sqlcipher-vendored-openssl",
+] }
+
+# Work around "hyper-tls" not found issue in nix build tauri app
+# TODO: remove this dependency
+hyper-tls = "0.6"
+
+# Logging
+env_logger = "0.11"
+
+# System info for log file headers
+os_info = "3"
+sysinfo = "0.34"
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Not used directly: holds every Tauri crate on the 2.11 line, since each 2.12 one needs
+# tauri-utils 2.10. Tauri 2.12's tao initializes ndk_context when the activity is created,
+# after tauri-plugin-holochain's JNI_OnLoad already has, and a second init aborts.
+tauri-utils = { version = "~2.9", default-features = false }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Minor pinned: updater.rs configures the plugin's reqwest client, which a minor release may change.
+tauri-plugin-updater = "~2.12.0"
+minisign-verify = "0.2"
+semver = { workspace = true }
+
+[dev-dependencies]
+tauri = { version = "2.11", features = ["test"] }
+json-patch = "3"
+tokio = { version = "1", features = ["full", "test-util"] }

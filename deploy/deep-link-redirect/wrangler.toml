@@ -1,0 +1,15 @@
+name = "unyt-deep-link-redirect"
+main = "worker.ts"
+compatibility_date = "2025-01-01"
+
+# Routes: bind unyt.co/open/* and unyt.co/transfer/* to this Worker.
+# These can also be configured in the Cloudflare dashboard instead of here.
+# routes = [
+#   { pattern = "unyt.co/open/*",     zone_name = "unyt.co" },
+#   { pattern = "unyt.co/transfer/*", zone_name = "unyt.co" },
+# ]
+
+[observability]
+enabled = false
+
+# SCHEME and DOWNLOAD_URL name the released app and come from the deploy (README.md, Configure).

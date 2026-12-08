@@ -1,0 +1,29 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "splashscreen-capability",
+  "description": "The boot screen",
+  "windows": ["splashscreen"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "log:default",
+    "notification:allow-is-permission-granted",
+    "allow-get-runtime-status",
+    "allow-unlock-lair",
+    "allow-export-agent-key",
+    "allow-choose-keystore-backup",
+    "allow-read-keystore-backup",
+    "allow-check-backup-passphrase",
+    "allow-discard-pending-restore",
+    "allow-restore-account",
+    "allow-check-account-again",
+    "allow-retry-account-restore",
+    "allow-abandon-account-restore",
+    "allow-join-fresh-after-restore",
+    "allow-generate-agent-key",
+    "allow-sign-reconnect-timestamp",
+    "allow-complete-hc-auth-and-restart",
+    "allow-retry-network-setup",
+    "allow-quit-app"
+  ]
+}

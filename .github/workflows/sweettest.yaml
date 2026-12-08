@@ -1,0 +1,100 @@
+name: HC sweettest
+
+# The Rust integration suite on real conductors. It runs once a PR is approved, and main
+# requires it before a merge.
+on:
+  pull_request_review:
+    types: [submitted]
+  # Weekly on main, so the cache a run after an approval restores stays warm: only a run
+  # on main saves it.
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A review that is not an approval runs nothing, so it takes a group of its own and
+  # cancels no approved run.
+  group: ${{ github.workflow }}-${{ (github.event_name != 'pull_request_review' || github.event.review.state == 'approved') && (github.event.pull_request.number || github.ref) || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.event_name != 'pull_request_review' || (github.event.review.state == 'approved' && github.event.pull_request.base.ref == 'main')
+    # A skipped matrix job reports under this name unexpanded, so a review that is not an
+    # approval never reports a required check as passed.
+    name: "HC sweettest (${{ matrix.arc }}-arc, ${{ matrix.shard }} of 4)"
+    # 1,500 free minutes, after that $0.004/min.
+    # https://app.blacksmith.sh/unytco/usage
+    runs-on: blacksmith-4vcpu-ubuntu-2204
+    # A shard's tests take up to 45 minutes and its build up to 25, and nextest's two
+    # retries of one of the longest tests add 80.
+    timeout-minutes: 160
+    strategy:
+      fail-fast: false
+      matrix:
+        arc: [full, zero]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check the merge commit is of the PR head
+        # An approval runs on the merge commit GitHub last built, and its check reports on
+        # the PR head, so a merge commit of an older head would report the wrong result.
+        if: github.event_name == 'pull_request_review'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
+
+      - name: Install nix
+        uses: cachix/install-nix-action@ba0dd844c9180cbf77aa72a116d6fbc515d0e87b # v27
+        with:
+          install_url: https://releases.nixos.org/nix/nix-2.23.2/install
+
+      - uses: cachix/cachix-action@ad2ddac53f961de1989924296a1f236fcfbaa4fc # v15
+        with:
+          name: holochain-ci
+
+      - name: Show free disk space
+        # A Blacksmith runner starts with about 100 GB free, so nothing is removed.
+        run: df -h /
+
+      - name: Resolve Rust version used by nix
+        # Hash `rustc -vV` (version + commit + host) of the Rust version that is
+        # effectively used for the test, in addition to the Cargo.lock hash,
+        # which the action automatically does.
+        id: toolchain
+        run: |
+          echo "cache-id=$(nix develop --command rustc -vV | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ steps.toolchain.outputs.cache-id }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build happ
+        run: |
+          export CARGO_HOME="$HOME/.cargo"
+          nix develop --command bash -c "make build"
+
+      - name: Compile sweettest binaries
+        # Pre-compile the test binary so the actual test step is pure
+        # execution time, and cache hits are attributable.
+        run: |
+          export CARGO_HOME="$HOME/.cargo"
+          nix develop --command bash -c "cargo nextest run --no-run --package sweettest"
+
+      - name: Run sweettest shard
+        env:
+          ARC: ${{ matrix.arc }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          export CARGO_HOME="$HOME/.cargo"
+          nix develop --command make test-shard ARC="$ARC" SHARD="$SHARD"

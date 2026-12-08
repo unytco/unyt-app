@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-check-account-again"
+description = "Enables the check_account_again command without any pre-configured scope."
+commands.allow = ["check_account_again"]
+
+[[permission]]
+identifier = "deny-check-account-again"
+description = "Denies the check_account_again command without any pre-configured scope."
+commands.deny = ["check_account_again"]

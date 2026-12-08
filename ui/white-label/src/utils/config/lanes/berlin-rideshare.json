@@ -1,0 +1,60 @@
+{
+  "id": "berlin",
+  "displayName": "Berlin Nur Fahr",
+  "basic_properties": {
+    "name": "Berlin Nur Fahr",
+    "abbreviation": "BER",
+    "description": "Berlin ride-sharing cooperative",
+    "url": "https://ber-rides.unyt.dev",
+    "theme": "#176904"
+  },
+  "unit_definitions": [
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "BE-Min",
+      "unit_name": "Minutes",
+      "unit_description": "Number of minutes driving",
+      "unit_color": "#176904"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "BE-Km",
+      "unit_name": "Kilometers",
+      "unit_description": "Distance in kilometers",
+      "unit_color": "#176904"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "BE-Tolls",
+      "unit_name": "Tolls",
+      "unit_description": "Tolls price",
+      "unit_color": "#176904"
+    },
+    {
+      "unit_type": {
+        "MeasurementUnit": {
+          "precision": 6
+        }
+      },
+      "unit_symbol": "BE-Surge",
+      "unit_name": "Surge Price",
+      "unit_description": "Surge price",
+      "unit_color": "#176904"
+    }
+  ],
+  "definition": {
+    "duration_days": 180
+  }
+}

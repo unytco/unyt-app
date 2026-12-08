@@ -1,0 +1,14 @@
+{
+  "$schema": "gen/schemas/desktop-schema.json",
+  "identifier": "co.unyt.unyt-app.testnet",
+  "productName": "Unyt Testnet",
+  "mainBinaryName": "unyt-app-testnet",
+  "plugins": {
+    "deep-link": {
+      "mobile": [{ "scheme": ["unyt-app-testnet"] }],
+      "desktop": {
+        "schemes": ["unyt-app-testnet"]
+      }
+    }
+  }
+}

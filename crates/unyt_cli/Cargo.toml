@@ -1,0 +1,41 @@
+[package]
+name = "unyt_cli"
+version.workspace = true
+edition = "2021"
+authors = ["Unyt Accounting Software, LTD"]
+description = "Client to interact with a unyt application running on holochain"
+homepage = "https://unyt.co"
+repository = "https://github.com/unytco/unyt-app"
+license = "FSL-1.1-ALv2"
+keywords = ["unytco", "unyt", "rave", "cli", "client"]
+categories = ["config", "authentication", "wasm"]
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.22"
+chrono = { workspace = true }
+clap = { workspace = true }
+ed25519-dalek = "2"
+ham = { git = "https://github.com/unytco/ham.git", rev = "fbb4b6eb8a79a507e9453b709ed00f15c5618fb4" }
+hex = { workspace = true }
+holochain_client.workspace = true
+holochain_types.workspace = true
+include_dir = { workspace = true }
+itertools.workspace = true
+lair_keystore_api = "0.7.1"
+rave_engine.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rmp-serde.workspace = true
+semver = { workspace = true }
+serde.workspace = true
+serde_json.workspace = true
+tiny-keccak = { version = "2.0.2", features = ["keccak"] }
+tokio = { version = "1.0", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2.5"
+zfuel.workspace = true
+
+[dev-dependencies]
+# Temp conductor-config / passphrase fixtures for the lair-signing tests.
+tempfile = "3"

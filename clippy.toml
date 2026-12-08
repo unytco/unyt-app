@@ -1,0 +1,3 @@
+disallowed-methods = [
+  { path = "hdi::chain::must_get_agent_activity", reason = "to judge an action, walk its author's chain through `rave_engine::helper_fn::walk_authors_chain`, which refuses what follows a `CloseChain`; to only read a chain, walk it through `rave_engine::helper_fn::read_chain`" },
+]

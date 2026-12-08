@@ -1,0 +1,49 @@
+# nextest configuration for sweettest suite
+# See https://nexte.st/book/config-file.html for documentation
+
+[profile.default]
+test-threads = 2
+
+# Retry flaky tests. At test-threads = 2 two Holochain networks share the box and
+# occasionally miss the await_consistency window (gossip/op-integration, not a code
+# fault); such tests pass on a re-run — solo pass rate is ~100%.
+retries = 2
+
+# Timeout settings
+slow-timeout = { period = "600s" } # 10 minutes for slow tests (Holochain tests can be slow)
+leak-timeout = "10s"               # 10 seconds for leak detection
+
+# Output settings
+failure-output = "immediate"
+
+# Test execution
+fail-fast = false # Continue running tests even if some fail
+
+# CI runs an arc leg on four shards (`make test-shard`). The five longest tests go one to
+# a shard, the two shortest of them sharing shard 4, and start first, so the short tests
+# run beside them rather than after them.
+[test-groups]
+shard-1 = { max-threads = 2 }
+shard-2 = { max-threads = 2 }
+shard-3 = { max-threads = 2 }
+shard-4 = { max-threads = 2 }
+
+[[profile.default.overrides]]
+filter = 'test(/^configuration_and_datablob::all_test::/)'
+test-group = 'shard-1'
+priority = 100
+
+[[profile.default.overrides]]
+filter = 'test(/^global_raves::fees::per_unit_fees_accrue_and_sweep_together::/)'
+test-group = 'shard-2'
+priority = 100
+
+[[profile.default.overrides]]
+filter = 'test(/^unit_types::all_phases::unit_types_all_phases::/)'
+test-group = 'shard-3'
+priority = 100
+
+[[profile.default.overrides]]
+filter = 'test(/^global_raves::fees::test_scenario::/) | test(/^lib_raves::all_phases::raves_all_phases::/)'
+test-group = 'shard-4'
+priority = 100
