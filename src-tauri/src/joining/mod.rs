@@ -775,9 +775,9 @@ fn migration_init_properties(pkg: &MigrationInitRequest) -> Result<InitPropertie
 
 /// How long the network-dependent `install_app` await may run before we give up and
 /// surface [`EnvRuntimeStatus::NetworkUnreachable`]. During genesis/init the DNA waits
-/// for the successor Global Definition — and, for a migration, the notary-signed
-/// predecessor close — to become readable from the network; if the local testnet isn't
-/// serving this network yet, that await never resolves. Generous on purpose so a
+/// for the successor Global Definition, and for a migration the notary-signed
+/// predecessor close, to become readable from the network; if the network isn't
+/// serving this app yet, that await never resolves. Generous on purpose so a
 /// slow-but-succeeding install is never cut off — this fires only on a genuine stall.
 /// Tunable.
 const INSTALL_APP_TIMEOUT: Duration = Duration::from_secs(90);
@@ -940,7 +940,7 @@ pub async fn install_network_app(
     )?;
 
     let bundle_bytes = HAPP_BYTES.to_vec();
-    // Bound the network-dependent install so a not-yet-ready local testnet fails
+    // Bound the network-dependent install so a not-yet-ready network fails
     // gracefully (a retryable NetworkUnreachable) instead of hanging silently: the
     // successor Global Definition / notary close may never become readable if the
     // network isn't serving this app yet.

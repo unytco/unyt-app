@@ -32,87 +32,8 @@ use tracing::{error, info};
 #[cfg(not(mobile))]
 mod menu;
 
-/// Local-testnet build only (compiled under `--features testnet`): bake the
-/// software-rendering environment and local-rendezvous defaults so the
-/// self-contained AppImage "just runs" on any Linux host — no manual env exports,
-/// no Xvfb/Xephyr. Called as the first thing in [`run`], before any Tauri/GTK/WebKit
-/// init. A build without the `testnet` feature never compiles this, so it keeps its native
-/// GPU path.
-///
-/// Every value is set only when the variable is unset, so an operator's launch-time
-/// value always wins (default semantics): override the rendezvous with a fleet's
-/// gateway-IP `UNYT_BOOTSTRAP_URL`/`UNYT_RELAY_URL`, or force the GPU path back on by
-/// exporting the WebKit vars yourself.
-#[cfg(feature = "testnet")]
-fn apply_testnet_env() {
-    fn set_if_unset(key: &str, value: &str) {
-        if std::env::var_os(key).is_none() {
-            // Sound: run() is single-threaded here (this is its first statement,
-            // before any thread or async runtime is spawned).
-            std::env::set_var(key, value);
-        }
-    }
-
-    // Software-render the WebKitGTK webview via system Mesa (llvmpipe/swrast), which
-    // draws on any host regardless of GPU-driver state — sidestepping the black-window
-    // trap the GBM/DMABUF GPU path hits on hosts without a working driver.
-    #[cfg(target_os = "linux")]
-    {
-        set_if_unset("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
-        set_if_unset("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-        set_if_unset("LIBGL_ALWAYS_SOFTWARE", "1");
-        // Force GTK's X11 backend only when an X server is actually REACHABLE —
-        // not merely when DISPLAY is set. A stale/dead DISPLAY on a Wayland host
-        // (the X server exited, or never ran) would otherwise pin x11, and GTK's
-        // X11 backend then dials that dead socket via Xlib and comes up with NO
-        // window. So we require BOTH: a non-empty DISPLAY (Xlib needs it to pick a
-        // display) AND a successful connect to that display's local X socket at
-        // /tmp/.X11-unix/X<n> — live on a real X11 host, or on a Wayland host whose
-        // XWayland is running. A pure-Wayland host with no live X server fails the
-        // probe, so we leave GDK_BACKEND unset and GTK picks the native Wayland
-        // backend. Still set-if-unset, so an operator override always wins.
-        fn x_socket_path(display: &str) -> Option<String> {
-            // DISPLAY is "[host]:<n>[.<screen>]"; the local X server listens on
-            // the unix socket /tmp/.X11-unix/X<n> (screen number is irrelevant).
-            let after_colon = display.rsplit_once(':')?.1;
-            let num = after_colon.split('.').next()?;
-            if num.is_empty() || !num.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
-            }
-            Some(format!("/tmp/.X11-unix/X{num}"))
-        }
-        let x11_reachable = std::env::var("DISPLAY")
-            .ok()
-            .filter(|d| !d.is_empty())
-            .and_then(|d| x_socket_path(&d))
-            .is_some_and(|path| std::os::unix::net::UnixStream::connect(path).is_ok());
-        if x11_reachable {
-            set_if_unset("GDK_BACKEND", "x11");
-        }
-    }
-
-    // Default peer discovery at the local rendezvous (bootstrap :8888 / relay :8889).
-    // Read at runtime by
-    // `runtime::boot::holochain::network_config`; unset leaves the production defaults.
-    // An operator running the container fleet overrides these at launch with the
-    // fleet's gateway-IP rendezvous so app and containers share one relay home
-    // (app-under-test.md).
-    // A URL set at build time wins over these defaults, as a launch-time one does.
-    for (key, value) in [
-        ("UNYT_BOOTSTRAP_URL", "http://localhost:8888"),
-        ("UNYT_RELAY_URL", "http://localhost:8889"),
-    ] {
-        if crate::runtime::boot::holochain::network_env(key).is_none() {
-            set_if_unset(key, value);
-        }
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[cfg(feature = "testnet")]
-    apply_testnet_env();
-
     tracing::debug!(target: "unyt", "Starting Tauri application");
     tracing::debug!(target: "unyt", "Building Tauri application with plugins");
 
@@ -431,7 +352,6 @@ mod tests {
     use std::env::VarError;
 
     const CONFIG: &str = include_str!("../tauri.conf.json");
-    const TESTNET_CONFIG: &str = include_str!("../tauri.testnet.conf.json");
 
     fn parse(config: &str) -> Value {
         serde_json::from_str(config).unwrap()
@@ -548,22 +468,6 @@ mod tests {
             env(&[("UNYT_RELEASE_REPO", "example/app")]),
             "0.7.0",
         );
-    }
-
-    #[test]
-    fn the_testnet_config_gives_the_testnet_build_its_own_identity() {
-        let dev = resolve(CONFIG, None);
-        let testnet = resolve(CONFIG, Some(TESTNET_CONFIG));
-        let conf = parse(TESTNET_CONFIG);
-        assert_eq!(testnet.identifier_dir, conf["identifier"]);
-        assert_eq!(testnet.app_id_prefix, conf["mainBinaryName"]);
-        assert_eq!(
-            testnet.deep_link_scheme,
-            conf["plugins"]["deep-link"]["desktop"]["schemes"][0]
-        );
-        assert_ne!(testnet.identifier_dir, dev.identifier_dir);
-        assert_ne!(testnet.app_id_prefix, dev.app_id_prefix);
-        assert_ne!(testnet.deep_link_scheme, dev.deep_link_scheme);
     }
 
     #[test]

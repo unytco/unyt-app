@@ -75,8 +75,8 @@ export const config: WebdriverIO.Config = {
     if (!existsSync(application)) {
       throw new Error(
         `Built app not found at ${application}\n` +
-          `Build it first (inside the nix shell):\n` +
-          `  nix develop -c bash -c 'UNYT_JOINING_SERVICE_URL="" VITE_MIGRATION_SERVICE_URL="" VITE_DEV_FEATURES_ENABLED=true yarn tauri build --debug --no-bundle'`
+          `Build it first, from the repo root in the dev shell:\n` +
+          `  make tauri-build-mock   (or make tauri-build-real for the smoke specs)`
       );
     }
     if (!existsSync(tauriDriverBin)) {

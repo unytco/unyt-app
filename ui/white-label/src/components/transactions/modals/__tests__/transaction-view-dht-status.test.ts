@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { render } from "lit";
 
 /**
@@ -206,7 +206,7 @@ const meshOf = (el: any): Element | null => el.shadowRoot.querySelector(".dht-me
 const spinning = (el: any): boolean => !!meshOf(el)?.classList.contains("dht-spin");
 
 describe("the DHT validation status of an interaction you open", () => {
-  let zome: ReturnType<typeof vi.fn>;
+  let zome: Mock;
   const answer = (answers: Record<string, unknown>) => zome.mockImplementation(answering(answers));
 
   beforeEach(() => {

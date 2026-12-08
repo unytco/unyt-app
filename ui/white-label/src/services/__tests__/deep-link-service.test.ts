@@ -13,16 +13,12 @@ vi.mock("../../utils/toast", () => ({ showToast: vi.fn() }));
 
 import { parseDeepLink } from "../deep-link-service";
 
-const tauriConfigs = (import.meta as any).glob(
-  ["../../../../../src-tauri/tauri.conf.json", "../../../../../src-tauri/tauri.testnet.conf.json"],
-  { eager: true, import: "default" }
-) as Record<string, any>;
-const configIn = (config: string): any => tauriConfigs[`../../../../../src-tauri/${config}`];
-const schemeIn = (config: string): string =>
-  configIn(config).plugins["deep-link"].desktop.schemes[0];
-const BASE = configIn("tauri.conf.json");
-const DEV = schemeIn("tauri.conf.json");
-const TESTNET = schemeIn("tauri.testnet.conf.json");
+const BASE = (import.meta as any).glob("../../../../../src-tauri/tauri.conf.json", {
+  eager: true,
+  import: "default",
+})["../../../../../src-tauri/tauri.conf.json"];
+const DEV: string = BASE.plugins["deep-link"].desktop.schemes[0];
+const RELEASE = { plugins: { "deep-link": { desktop: { schemes: ["example-release"] } } } };
 
 const { deepLinkSchemesIn, tauriConfigWith } = (import.meta as any).glob(
   "../../../vite.config.js",
@@ -50,9 +46,9 @@ describe("the Tauri config a build bakes its scheme from", () => {
   });
 
   it("takes the scheme of the --config files merged over tauri.conf.json", () => {
-    const testnet = tauriConfigWith(JSON.stringify(configIn("tauri.testnet.conf.json")));
-    expect(deepLinkSchemesIn(testnet)).toEqual([TESTNET]);
-    expect(testnet.app).toEqual(BASE.app);
+    const release = tauriConfigWith(JSON.stringify(RELEASE));
+    expect(deepLinkSchemesIn(release)).toEqual(["example-release"]);
+    expect(release.app).toEqual(BASE.app);
   });
 
   it("merges as Tauri does: an object key by key, a list whole, and null removes a key", () => {
@@ -106,8 +102,7 @@ describe("parseDeepLink", () => {
   });
 
   it("refuses a link in another build's scheme", () => {
-    expect(TESTNET).not.toBe(DEV);
-    expect(parseDeepLink(`${TESTNET}://open/${encodeURIComponent(b64)}`)).toBeNull();
+    expect(parseDeepLink(`example-release://open/${encodeURIComponent(b64)}`)).toBeNull();
   });
 
   it("rejects a foreign scheme", () => {

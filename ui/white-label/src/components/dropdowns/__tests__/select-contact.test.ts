@@ -147,23 +147,6 @@ const canvasCtxStub: any = new Proxy(
 );
 (globalThis.HTMLCanvasElement.prototype as any).getContext = () => canvasCtxStub;
 
-// The REAL <sl-dropdown> is registered (contact-label imports it). Its
-// show/hide ceremony uses the Web Animations API, which happy-dom lacks;
-// give it a finish-immediately stub so toggling `open` doesn't blow up.
-if (!(globalThis.Element.prototype as any).animate) {
-  (globalThis.Element.prototype as any).animate = () => ({
-    addEventListener: (type: string, cb: () => void) => {
-      if (type === "finish") setTimeout(cb, 0);
-    },
-    removeEventListener: () => {},
-    cancel: () => {},
-    finished: Promise.resolve(),
-  });
-}
-if (!(globalThis.Element.prototype as any).getAnimations) {
-  (globalThis.Element.prototype as any).getAnimations = () => [];
-}
-
 // Real 39-byte agent hashes (0x84 0x20 0x24 prefix) so encodeHashToBase64
 // yields "uhCAk…" keys that pass isHolochainAgentKey for real.
 const agentKey = (fill: number) =>

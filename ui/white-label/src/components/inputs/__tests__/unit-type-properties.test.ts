@@ -1,17 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 
-// Shoelace's <sl-select> drives the Web Animations API when its listbox opens and
-// closes; happy-dom has no implementation, so give it inert stubs.
-(globalThis.Element.prototype as any).getAnimations ??= () => [];
-(globalThis.Element.prototype as any).animate ??= () => ({
-  cancel: () => {},
-  finished: Promise.resolve(),
-  addEventListener: (type: string, cb: () => void) => {
-    if (type === "finish") queueMicrotask(cb);
-  },
-  removeEventListener: () => {},
-});
-
 // unit-type-properties leaves registering these to whichever module loads first in
 // the app; the last test needs the real ones to decide what a pick does.
 import "@shoelace-style/shoelace/dist/components/select/select.js";

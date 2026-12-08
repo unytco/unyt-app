@@ -20,7 +20,7 @@ pub enum EnvRuntimeStatus {
     AppInstalling,
     AppInstallationError(String),
     /// Terminal boot-error: the network-dependent install await exceeded its bound.
-    /// The local testnet isn't serving this network yet (the successor Global
+    /// The network isn't serving this app yet (the successor Global
     /// Definition — and, for a migration, the notary-signed predecessor close — never
     /// became readable), so genesis/init could never complete. A distinct, *retryable*
     /// state so a not-yet-ready network fails gracefully instead of hanging silently on

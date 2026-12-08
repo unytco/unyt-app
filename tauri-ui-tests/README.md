@@ -1,63 +1,73 @@
 # Tauri UI tests (`tauri-driver` + WebdriverIO)
 
-Drives the **real** built desktop app (real WebKitGTK webview, real Tauri IPC and zome-call queue) to test the UI. Two modes, two purpose-built binaries; **not** end-to-end — backend/DNA correctness is sweettest's tier. What each tier proves and how the suite fits the taxonomy: [`../TESTING.md`](../TESTING.md). The specs and `mock-conductor.ts` carry their own header comments — read those for per-spec intent and the mock's seam/shapes/persistence.
+These tests drive the real built desktop app in a real WebKitGTK webview, with real Tauri IPC, to test the UI. Backend and DNA behavior is sweettest's level. [`../TESTING.md`](../TESTING.md) says what each level proves. Each spec's header says what it covers, and `mock-conductor.ts` documents the mock.
+
+The tests run on Linux only.
+
+## Prerequisites
+
+- The dev shell, `nix develop`. It provides `WebKitWebDriver`.
+- `tauri-driver`, installed once: `cargo install tauri-driver --locked`.
+- A display. Without one, put `xvfb-run -a` in front of the command.
+
+When the npm packages of this folder or of the app are missing, the make targets install them.
 
 ## Run
 
-```bash
-nix develop -c make tauri-test         # the per-PR mock suite (exactly what CI runs): mocked-* + quick-start
-```
+From the repo root, in the dev shell:
 
-Or one tier at a time:
+| Command | Runs |
+| --- | --- |
+| `make tauri-test` | What CI runs: the mocked specs and every quick-start scenario, on one mock build |
+| `make tauri-test-mock` | The mocked specs, `specs/mocked-*.test.ts` |
+| `make tauri-test-quickstart` | Every quick-start scenario. `QUICKSTART_SCENARIOS=fees` runs one. |
+| `make tauri-test-smoke` | The real-conductor smoke, on a real build with the real DNA. CI does not run it. |
 
-```bash
-nix develop -c make tauri-test-mock        # MOCK binary → specs/mocked-*.test.ts
-nix develop -c make tauri-test-quickstart  # every QUICKSTART_SCENARIOS scenario, off ONE mock binary → the quick-start
-nix develop -c make tauri-test-smoke       # REAL binary + real DNA (make build) → the real-conductor smoke specs (on-demand, not per-PR CI)
-```
+To run one spec on a binary you already built, run this from this folder: `UNYT_MOCK_RUNTIME=1 npx wdio run wdio.conf.ts --spec specs/<x>.test.ts`. For a quick-start spec, also set `UNYT_MOCK_SCENARIO=<name>`. For a real-conductor spec, leave out `UNYT_MOCK_RUNTIME=1`.
 
-- Specs run **headed** on `$DISPLAY` (watch the app drive itself); prefix with `xvfb-run -a` for headless.
-- Skip the rebuild / run one spec (from this directory, inside nix, with the right binary already built): `npx wdio run wdio.conf.ts --spec specs/<x>.test.ts`.
-- One-time prereqs: `cargo install tauri-driver --locked`; `npm ci` here (standalone npm package — not the app's yarn workspace). `WebKitWebDriver` comes from the nix shell. Linux + Windows only (`tauri-driver` has no macOS support).
+`specs/onboarding-gallery.test.ts` is in no suite: run it as one spec on the mock build, with `UNYT_UI_TEST_SHOTS` set, to save screenshots of the onboarding screens.
 
 ## The two binaries
 
-- **Mock** (`make tauri-build-mock`, `VITE_MOCK_CONDUCTOR=1`) fakes only the final conductor round-trip — the UI is drivable in seconds. **Real** (`make tauri-build-real`) boots the full embedded conductor.
-- Both produce `target/debug/<mainBinaryName from src-tauri/tauri.conf.json>`; switching mock ↔ real always means a rebuild. Specs fail fast on the wrong binary (`assertMockBuild` / `assertRealBuild` check `window.__UNYT_MOCK__`).
-- ⚠️ After a frontend-only change, `cargo clean -p unyt-app` is required before rebuilding (the make targets do it): an incremental relink does **not** re-run the `tauri-build` asset embed and silently ships a stale UI; the symptom is `assertMockBuild()` failing.
-- Both builds use `tauri.test.conf.json`, which makes the single startup window `main` (no splash) so WebKitWebDriver attaches to the real app instead of losing its session when the splash closes.
+- **Mock** (`make tauri-build-mock`, `VITE_MOCK_CONDUCTOR=1`) fakes only the final conductor round trip, so the UI is ready in seconds. **Real** (`make tauri-build-real`) boots the full embedded conductor.
+- Both write `target/debug/<mainBinaryName from src-tauri/tauri.conf.json>`, so a switch between mock and real always rebuilds. A spec fails fast on the wrong binary: `assertMockBuild` and `assertRealBuild` check `window.__UNYT_MOCK__`.
+- After a change to the frontend only, run `cargo clean -p unyt-app` before you rebuild. The make targets do it. An incremental relink does **not** embed the new frontend, and the symptom is a failing `assertMockBuild()`.
+- Both builds use `tauri.test.conf.json`. It makes the one startup window `main`, with no splash, so WebKitWebDriver attaches to the real app and keeps its session.
 
 ## Mocked conductor mode
 
-The seam is `connection-service.ts::callZome`, gated on `VITE_MOCK_CONDUCTOR` and dead-code-eliminated from production; only the final conductor call is routed to `mock-conductor.ts` (stateful, real extern shapes, gated migration-router `fetch` mock, opt-in reload persistence). The mock proves "the UI makes the right calls and renders the responses" — never backend correctness.
+The seam is `connection-service.ts::callZome`, gated on `VITE_MOCK_CONDUCTOR`. A production build leaves it out. Only the final conductor call goes to `mock-conductor.ts`. It keeps state, returns the real extern shapes and mocks the migration router's `fetch`. It can also keep its state across a reload. The mock proves that the UI makes the right calls and shows the responses. It never proves backend correctness.
 
-## Run a mocked UX by hand (no driver)
+## Run a mocked app by hand
 
-To *experience* a mocked flow yourself — e.g. the migration close ceremony — instead of watching a spec drive it:
+To use a mocked flow yourself instead of watching a spec drive it, run these from the repo root:
 
 ```bash
-nix develop -c make tauri-run-mock                     # SCENARIO=migration-close (default): builds + launches
-nix develop -c make tauri-run-mock SCENARIO=migration-none   # any named scenario
-nix develop -c make tauri-launch-mock                  # re-launch the last build WITHOUT rebuilding
-nix develop -c make tauri-reset-mock                   # wipe the scenario's sandbox → re-onboard next launch
+make tauri-run-mock                          # build the mock binary and launch it in migration-close
+make tauri-launch-mock SCENARIO=network      # launch the last build in another scenario, with no build
+make tauri-reset-mock SCENARIO=network       # wipe that scenario's app data
 ```
 
-`tauri-run-mock` builds the `VITE_MOCK_CONDUCTOR` binary with the scenario baked in (`VITE_MOCK_SCENARIO`) and launches it against a **stable per-scenario sandbox** (`target/mock-run/<scenario>/`, isolated via `XDG_*`, lair unlocked by `UNYT_BYPASS_PASSWORD`, conductor kept via `UNYT_PERSISTENT_DEV`). You **onboard once**; later launches land straight on the dashboard — for `migration-close`, the update banner is waiting, so you click banner → wizard → per-network close → done. Switching scenarios rebuilds (the scenario is baked at build time); re-running the same one is an instant `tauri-launch-mock`.
+The app takes its scenario at launch, so one mock build serves every scenario: `empty`, `network`, `progenitor-cold-restart`, `fees`, `migration-close`, `migration-paused`, `migration-clear-watch` and `migration-open`. The app runs with no lair, conductor or outside service, and each scenario keeps its app data under `target/mock-run/<scenario>/` across launches. With `migration-close`, the update banner waits on the dashboard.
 
-**Reuse for other sections:** add an entry to `MOCK_SCENARIOS` in `ui/white-label/src/services/client/mock-scenarios.ts` (its header documents the `__unytMockMigration` knobs), then `make tauri-run-mock SCENARIO=<name>`. That file is imported only by `mock-conductor.ts`, so it ships nowhere near production. Non-migration sections already render from the mock's stateful defaults — a scenario is only needed to pre-arm a specific branch.
+To add a scenario, add an entry to `MOCK_SCENARIOS` in `ui/white-label/src/services/client/mock-scenarios.ts`. Its header documents the `__unytMockMigration` knobs. Only `mock-conductor.ts` imports that file, so it never reaches production. Sections outside migration already render from the mock's stateful defaults, so a scenario is needed only to set up one particular branch.
 
 ## Adding a spec
 
-- **`make tauri-test` runs the mock and quick-start tiers, and CI runs exactly that, so a new mocked spec needs no CI edit.** The real-conductor smoke runs only through `make tauri-test-smoke`. What routes a spec:
-  - `mocked-*.test.ts` → the `test:mock` tier automatically (the one no-scenario mock binary).
-  - a block that needs a whole pre-seeded scenario (auto-enter state, skip onboarding) → a `*-quickstart.test.ts` spec, guarded on its scenario; register the scenario name in `QUICKSTART_SCENARIOS` (root `Makefile`) — its single registry — and `tauri-test-quickstart` runs it (the scenario is chosen at **launch** via `UNYT_MOCK_SCENARIO`, so it reuses the one mock binary — no rebuild).
-  - anything else → real-conductor, joining `test:smoke`'s explicit list (kept deliberately small).
-- **Mocked-first:** anything that moves through the UI is a mocked spec. A real-conductor *full* journey to the app shell is gated on the slow solo-progenitor library commit (BACKLOG B30) — last resort only.
-- Use `specs/helpers.ts` (shadow-piercing queries, `bootToAppShell`, `navigateTo`, `setUiMode`); selectors per [`../TESTING.md`](../TESTING.md) (`data-testid="unyt-*"` / element tags, never copy).
+- **CI runs `make tauri-test`, which runs the mock and quick-start tiers.** A new mocked spec needs no CI edit. Only `make tauri-test-smoke` runs the real-conductor smoke. The filename routes a spec:
+  - `mocked-*.test.ts` runs in the mock tier, on the mock binary with no scenario.
+  - A block that needs a whole pre-seeded scenario, which skips onboarding, goes in a `*-quickstart.test.ts` spec that skips under any other scenario. Add the scenario name to `QUICKSTART_SCENARIOS` in the root `Makefile`, its one registry.
+  - Any other spec runs on a real conductor, once it is added to the `test:smoke` list in `package.json`. Keep that list small.
+- **Mocked first:** anything that moves through the UI is a mocked spec. A full journey to the app shell on a real conductor is a last resort.
+- Use `specs/helpers.ts` for queries that pierce the shadow DOM, `bootToAppShell`, `navigateTo` and `setUiMode`. Select by element tag or `data-testid="unyt-*"`, never by visible text, as [`../TESTING.md`](../TESTING.md) says.
 
-## Isolation / boot knobs (env on the tauri-driver process — `wdio.conf.ts`)
+## Settings
 
-- `UNYT_UI_TEST_AGENT_ID` — pin a conductor dir across runs (default: fresh agent per run → first-launch onboarding).
-- `UNYT_UI_TEST_BOOT_TIMEOUT_MS` — conductor-boot wait for the smoke specs; bump (e.g. `480000`) on a box with no route to the public iroh relay.
-- `UNYT_BYPASS_PASSWORD` — unlock lair non-interactively; `UNYT_JOINING_SERVICE_URL`: a joining service to use in place of the one the build baked (the make targets bake none, so the app runs in open network mode); `UNYT_PERSISTENT_DEV=1` — keep the conductor + logs dir after exit (debugging).
-- `UNYT_UI_TEST_SHOTS=<dir>` — the **UI review gallery**: specs declare visual beats with `snap("w1-banner")` (helpers.ts); with this set, each beat saves a numbered screenshot of the real app into `<dir>` — the standing way to review UI work without watching a live run. No-op (zero cost) when unset. Specs may stretch scripted timings under `shotsEnabled()` so transient states hold still long enough to capture.
+Set these in the environment of a run.
+
+- `UNYT_UI_TEST_AGENT_ID` keeps one conductor folder across runs. Without it, each run starts a new agent at first-launch onboarding.
+- `UNYT_UI_TEST_BOOT_TIMEOUT_MS` is how long a spec waits for the app to boot. On a machine with no route to the public iroh relay, raise it, for example to `480000`.
+- `UNYT_BYPASS_PASSWORD` unlocks lair with no prompt.
+- `UNYT_JOINING_SERVICE_URL` names a joining service in place of the one the build baked. The make targets bake none, so the app joins in open mode.
+- `UNYT_PERSISTENT_DEV=1` keeps the conductor and log folder after the app exits, for debugging.
+- `UNYT_UI_TEST_SHOTS=<dir>` saves the **UI review gallery**. Specs mark visual beats with `snap("w1-banner")` from `helpers.ts`, and each beat saves a numbered screenshot of the real app into `<dir>`. Unset, `snap` does nothing. Under `shotsEnabled()`, a spec can slow its scripted timings so a short state stays on screen for the shot.

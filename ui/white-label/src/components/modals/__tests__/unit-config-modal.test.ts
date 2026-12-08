@@ -4,19 +4,6 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 // network with an always-404.
 globalThis.fetch = (async () => new Response("", { status: 404 })) as any;
 
-// Shoelace's <sl-dialog> drives the Web Animations API when `open` toggles;
-// happy-dom has no implementation, so give it inert stubs (animations finish
-// immediately).
-(globalThis.Element.prototype as any).getAnimations ??= () => [];
-(globalThis.Element.prototype as any).animate ??= () => ({
-  cancel: () => {},
-  finished: Promise.resolve(),
-  addEventListener: (type: string, cb: () => void) => {
-    if (type === "finish") queueMicrotask(cb);
-  },
-  removeEventListener: () => {},
-});
-
 import "../unit-config-modal";
 import { StateSummaryFunction, type UnitConfigModalData } from "../../../types/lane";
 import { getCopy } from "../../../copy/copy";

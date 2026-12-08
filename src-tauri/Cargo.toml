@@ -9,11 +9,6 @@ edition = "2021"
 rust-version = "1.80"
 build = "build.rs"
 
-[features]
-# Local-testnet build only (`make build-linux-testnet`).
-# Gates `apply_testnet_env` in lib.rs and the `UNYT_TESTNET_VERSION` read in app_config.rs.
-testnet = []
-
 [lib]
 name = "tauri_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]

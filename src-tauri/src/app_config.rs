@@ -46,31 +46,7 @@ impl AppConfig {
 }
 
 pub fn get_version() -> String {
-    // Official build: always the compiled-in crate version.
-    #[cfg(not(feature = "testnet"))]
     let semver = std::env!("CARGO_PKG_VERSION");
-
-    // Local-testnet build (`--features testnet`): report the per-build version stamped by
-    // `make build-linux-testnet` (`UNYT_TESTNET_VERSION`, matching the `--config {"version":…}`
-    // bundle override) instead of the crate version, so a successor testnet build (local-a →
-    // local-b) can report a newer version and land in its own per-lineage data dir — which the
-    // DNA-migration UX depends on.
-    //
-    // NOTE: the returned version is still truncated to major.minor below (exactly like the
-    // official build, where a lineage IS a major.minor release). So a successor gets a DISTINCT
-    // lineage dir — and thus exercises migration — only when it bumps the MAJOR or MINOR
-    // (e.g. v0.1.0 → v0.2.0, the documented local-a → local-b rehearsal). A patch-only successor
-    // (0.93.0 → 0.93.1) collapses to the SAME major.minor, shares the lineage dir, and silently
-    // reattaches without migrating — identical to a production UI-patch release, and the intended
-    // behaviour of the local-testnet patch path.
-    //
-    // Unset/empty (no `VERSION=` passed) falls back to the crate version, exactly like the
-    // official build.
-    #[cfg(feature = "testnet")]
-    let semver = match option_env!("UNYT_TESTNET_VERSION") {
-        Some(v) if !v.is_empty() => v,
-        _ => std::env!("CARGO_PKG_VERSION"),
-    };
 
     debug!("get_version: Raw semver: {}", semver);
 

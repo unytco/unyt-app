@@ -98,11 +98,6 @@ const canvasCtxStub: any = new Proxy(
   }
 );
 (globalThis.HTMLCanvasElement.prototype as any).getContext = () => canvasCtxStub;
-(globalThis.Element.prototype as any).getAnimations = () => [];
-(globalThis.Element.prototype as any).animate = () => ({
-  addEventListener: (_type: string, listener: () => void) => listener(),
-  cancel: () => {},
-});
 
 /** A real 39-byte agent hash, so the base64 is the 53 characters the UI shows. */
 const MY_PUBKEY = new Uint8Array([0x84, 0x20, 0x24, ...Array(36).fill(7)]);

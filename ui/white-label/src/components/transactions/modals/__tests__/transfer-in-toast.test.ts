@@ -82,13 +82,6 @@ const canvasCtxStub: any = new Proxy(
 );
 (globalThis.HTMLCanvasElement.prototype as any).getContext = () => canvasCtxStub;
 
-// transfer-in registers <sl-dialog>, whose open runs the Web Animations API happy-dom lacks.
-(globalThis.Element.prototype as any).getAnimations = () => [];
-(globalThis.Element.prototype as any).animate = () => ({
-  addEventListener: (_type: string, listener: () => void) => listener(),
-  cancel: () => {},
-});
-
 async function mount(): Promise<any> {
   const el: any = document.createElement("transfer-in");
   document.body.appendChild(el);

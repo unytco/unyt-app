@@ -24,8 +24,8 @@ import {
  * each block runs only under its own scenario (read from the __unytMockScenarioActive marker
  * index.ts sets) and skips otherwise. This spec is deliberately OUT of the default `mocked-*`
  * suite (its filename has no `mocked-` prefix): those run against the same mock binary with no
- * scenario. Run one via `make tauri-test-mock-quickstart SCENARIO=migration-close|migration-open`,
- * or all via `make tauri-test-quickstart`.
+ * scenario. Run one via `make tauri-test-quickstart QUICKSTART_SCENARIOS=migration-close`, or
+ * all via `make tauri-test-quickstart`.
  */
 
 /** Open the join dialog on the picker and seed an invite (a Uint8Array DNA hash can't ride

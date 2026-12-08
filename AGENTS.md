@@ -26,12 +26,12 @@ All run from the repo root, inside the dev shell. [TESTING.md](./TESTING.md) say
 | --- | --- |
 | DNA unit tests (integrity, coordinator helpers, `rave_engine`) | `make unit-test` |
 | One crate | `cargo test -p <crate>` (zome crates need `--features transactor_integrity/test-utils`) |
-| Sweettest (real conductors, slow, serial) | `make test`; one arc mode: `make test-full` / `make test-zero` |
+| Sweettest (real conductors, slow) | `make test`; one arc mode: `make test-full` / `make test-zero` |
 | One sweettest, with logs | `make test-debug TEST=<substring>` |
 | UI unit tests / type and format checks | `make ui-test` / `make ui-lint` |
 | One Vitest file | `cd ui/white-label && npx vitest run <path>` |
-| `src-tauri` unit tests | `make rust-unit` |
-| Tauri UI tests, conductor mocked (Linux) | `make tauri-test-mock` |
+| `src-tauri` and `unyt_cli` unit tests | `make rust-unit` |
+| Tauri UI tests, conductor mocked (Linux) | `make tauri-test` |
 | Format / lint as CI does | `cargo fmt`, `make ci-clippy` |
 | DNA hash check | `make ci-dna-hashes` (`make dna-hashes` rewrites the file) |
 | Run the app | `make launch-tauri` |

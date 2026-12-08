@@ -49,7 +49,7 @@ export function openedUrls(): string {
 }
 
 // Only mock builds record Content-Security-Policy refusals (index.ts), so the real-conductor
-// and testnet runs that import these helpers check nothing here.
+// runs check nothing here.
 afterEach(async function () {
   if (!process.env.UNYT_MOCK_RUNTIME) return;
   const refusals: string[] | null = await browser.execute(

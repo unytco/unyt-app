@@ -49,6 +49,11 @@ describe("the app shell's developer zome-call panel", () => {
   });
 
   it("mounts it, rendered, once the panel is pinned", async () => {
+    // The panel's settings read must finish inside the test: one that lands after happy-dom's
+    // teardown dispatches Node's `Event`, which happy-dom rejects.
+    const loaded = new Promise(resolve =>
+      document.addEventListener("toggle-loaded", resolve, { once: true })
+    );
     const el = await mountAppView(true);
 
     const panel = el.shadowRoot.querySelector("zomecall-lists") as any;
@@ -56,5 +61,6 @@ describe("the app shell's developer zome-call panel", () => {
     // Its own first render, not just the tag: the panel's card is what the pinned user
     // sees, and it is what the unpinned one was paying to build.
     expect(panel.shadowRoot.querySelector(".queues-card")).toBeTruthy();
+    await loaded;
   });
 });

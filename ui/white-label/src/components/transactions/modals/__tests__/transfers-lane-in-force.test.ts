@@ -77,11 +77,6 @@ import {
 } from "../../../../__test-utils__/lane-in-force";
 
 stubCanvasContext();
-(globalThis.Element.prototype as any).getAnimations = () => [];
-(globalThis.Element.prototype as any).animate = () => ({
-  addEventListener: (_type: string, listener: () => void) => listener(),
-  cancel: () => {},
-});
 
 const enqueueZomeCall = connection.enqueueZomeCall;
 

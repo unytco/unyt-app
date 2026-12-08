@@ -7,7 +7,6 @@
     "ui/white-label"
   ],
   "scripts": {
-    "test": "yarn build:zomes && hc app pack workdir --recursive && yarn workspace tests test",
     "start": "AGENTS=${AGENTS:-2} BOOTSTRAP_PORT=$(get-port) SIGNAL_PORT=$(get-port) yarn network",
     "start:zero": "AGENTS=${AGENTS:-2} BOOTSTRAP_PORT=$(get-port) SIGNAL_PORT=$(get-port) yarn network:zero",
     "start:bridging": "AGENTS=${AGENTS:-2} BOOTSTRAP_PORT=$(get-port) SIGNAL_PORT=$(get-port) yarn network:bridging",

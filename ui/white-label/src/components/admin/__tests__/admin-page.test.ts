@@ -160,19 +160,6 @@ const canvasCtxStub: any = new Proxy(
 // happy-dom's default origin; short-circuit the network with an always-404.
 globalThis.fetch = (async () => new Response("", { status: 404 })) as any;
 
-// Shoelace's <sl-dialog> drives the Web Animations API when `open` toggles;
-// happy-dom has no implementation, so give it inert stubs (animations finish
-// immediately).
-(globalThis.Element.prototype as any).getAnimations ??= () => [];
-(globalThis.Element.prototype as any).animate ??= () => ({
-  cancel: () => {},
-  finished: Promise.resolve(),
-  addEventListener: (type: string, cb: () => void) => {
-    if (type === "finish") queueMicrotask(cb);
-  },
-  removeEventListener: () => {},
-});
-
 const MY_PUBKEY = new Uint8Array([0x84, 0x20, 0x24, ...Array(36).fill(7)]);
 const MY_PUBKEY_B64 = encodeHashToBase64(MY_PUBKEY);
 const OTHER_B64 = encodeHashToBase64(new Uint8Array([0x84, 0x20, 0x24, ...Array(36).fill(9)]));

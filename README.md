@@ -9,7 +9,7 @@ Unyt is peer-to-peer accounting software built on [Holochain](https://holochain.
 
 ## Documentation
 
-- [Testing](./TESTING.md) — the test tiers, what each proves, how to run them
+- [Testing](./TESTING.md): what each test level proves, with the commands in [CONTRIBUTING.md](./CONTRIBUTING.md#tests)
 - [RAVE engine](./docs/rave-engine.md)
 - [UI design (Penpot)](https://design.penpot.app/#/workspace?team-id=c514c1fb-1cda-8125-8008-a7fceea525fa&file-id=45145cff-4092-8110-8008-ab7b0dcfd713) — the app's screens and the review pages for UI changes
 
@@ -81,16 +81,6 @@ When the app starts, its own environment can replace `UNYT_JOINING_SERVICE_URL` 
 `VITE_DEV_FEATURES_ENABLED=true` builds in the developer paths: the Prototype password prompt, the modes above Basic, and Ctrl+Shift+L on the network screens. Any other value leaves them out, and a saved mode then reads as Basic. The app's environment at start cannot change it.
 
 Android targets run from the Android shell, `nix develop .#androidDev`: `make build-android` (debug) / `make build-android-release`.
-
-### Running the tests
-
-Every tier — DNA unit tests, sweettest, frontend Vitest, Tauri UI tests — runs as a `make` target from this directory. The map of tiers, what each proves, and how to add tests: [`TESTING.md`](./TESTING.md).
-
-```bash
-make test            # sweettest (backend truth, slow)
-make ui-test         # frontend Vitest
-make tauri-test-mock # the desktop app driven for real, conductor mocked
-```
 
 ### Packaging the webhapp
 

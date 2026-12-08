@@ -145,16 +145,6 @@ const canvasCtxStub: any = new Proxy(
   }
 );
 (globalThis.HTMLCanvasElement.prototype as any).getContext = () => canvasCtxStub;
-// Shoelace's dialog animates on open (these modals really register `sl-dialog`, unlike the
-// lighter modal suites); happy-dom has no Web Animations API, so give it an inert one.
-(globalThis.Element.prototype as any).getAnimations ??= () => [];
-(globalThis.Element.prototype as any).animate ??= () => ({
-  finished: Promise.resolve(),
-  cancel() {},
-  finish() {},
-  addEventListener() {},
-  removeEventListener() {},
-});
 
 /** A fresh "nothing pending" state (the signal holds a mutable object). */
 const noMigration = () => ({ pending: [], show: false, everyResponded: false, newerBuild: null });

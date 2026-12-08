@@ -31,7 +31,7 @@ import {
  * pass on the wrong one.
  *
  * Run it with UNYT_UI_TEST_SHOTS set to capture a review gallery:
- *   make tauri-test-mock-quickstart SCENARIO=fees
+ *   make tauri-test-quickstart QUICKSTART_SCENARIOS=fees
  */
 describe("Fee-bearing network (fees scenario)", () => {
   before(async function () {

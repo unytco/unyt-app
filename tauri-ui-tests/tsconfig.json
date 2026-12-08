@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["node", "@wdio/globals/types", "@wdio/mocha-framework", "expect-webdriverio"]
   },
-  "include": ["wdio.conf.ts", "wdio.testnet.conf.ts", "specs/**/*.ts", "specs-testnet/**/*.ts"]
+  "include": ["wdio.conf.ts", "specs/**/*.ts"]
 }

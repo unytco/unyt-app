@@ -1,16 +1,10 @@
 import { deepHasText, deepSetProp, snap, waitForTag } from "./helpers";
 
 /**
- * GALLERY capture for the reshaped first-launch onboarding beats — app-only (mock conductor +
- * UNYT_MOCK_RUNTIME, NO live fleet). These are PRE-JOIN, pure-frontend states, so they render on
- * the mock binary with no joining-service / conductor: each beat is produced by driving the real
- * <network-dashboard> @state through the same shadow-DOM seam the mocked-* + testnet gallery specs
- * use — real render branches, nothing faked. The live join → verify → dashboard tail (stages 6–9)
- * needs the local fleet and is NOT shot here.
- *
- * Named onboarding-gallery (not mocked-*) so it stays OUT of the per-PR `test:mock` glob — it is a
- * gallery-generation driver, not a CI regression gate. Run it explicitly with UNYT_UI_TEST_SHOTS
- * set to a folder for the review gallery.
+ * A screenshot driver for the first-launch onboarding beats, not a regression test: its name
+ * keeps it out of every suite. Each beat sets the real <network-dashboard> state on the mock
+ * binary, so it shows the screens before a join; the join itself needs a real network.
+ * Run it with UNYT_UI_TEST_SHOTS set to a folder, as tauri-ui-tests/README.md says.
  */
 
 // A realistic agent pubkey so the header identicon renders its disc pattern as in production.

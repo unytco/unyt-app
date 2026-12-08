@@ -44,7 +44,7 @@ Unyt is built like any other Holochain app, with Nix and Holonix.
 
    The flake pins Holonix and [runtime-tauri](https://github.com/holochain/runtime-tauri). For Android, use `nix develop .#androidDev`.
 
-**What runs where.** The DNA, `rave_engine` and the UI's unit tests work on Linux, macOS and WSL2. The desktop app (Tauri) builds and runs on Linux and WSL2 only: its dev shell depends on webkitgtk, which Nix does not support on macOS.
+**What runs where.** The desktop app (Tauri) builds and runs on Linux and WSL2 only: its dev shell depends on webkitgtk, which Nix does not support on macOS. [Tests](#tests) says where each test level runs.
 
 ## Running the app
 
@@ -61,19 +61,23 @@ Dev launches join networks in open mode and use no hosted services. See [the REA
 
 ## Tests
 
-[TESTING.md](./TESTING.md) is the map of what each test level proves and where new tests go. Summary:
+Run these from the repo root in the dev shell. [TESTING.md](./TESTING.md) says what each level proves and where its tests go.
 
-| Level | Command | Use it for |
-| --- | --- | --- |
-| DNA unit | `make unit-test` | Integrity validation rules, pure coordinator logic, `rave_engine`. Fast, no conductor. |
-| Sweettest | `make test` | Whole DNA flows on real Holochain conductors. Slow, and the final word on backend behavior. |
-| UI unit | `make ui-test`, `make ui-lint`, `make rust-unit` | Vitest over the UI, its type and format checks, and `src-tauri`'s pure logic. |
-| Tauri UI | `make tauri-test-mock` | The real built app driven end to end with a mocked conductor (Linux only). |
+| Level | Command | Runs on | CI |
+| --- | --- | --- | --- |
+| DNA unit | `make unit-test` | Linux, macOS, WSL2 | Every pull request |
+| App unit | `make rust-unit` | Linux, WSL2 | Every pull request |
+| UI unit | `make ui-test`, `make ui-lint` | Linux, macOS, WSL2 | Every pull request |
+| Sweettest | `make test` (slow) | Linux, WSL2 | On a maintainer's approval |
+| Tauri UI | `make tauri-test` | Linux, WSL2 | On a maintainer's approval |
+| Real-app smoke | `make tauri-test-smoke` | Linux, WSL2 | Not in CI |
 
-- Test at the lowest level that proves the change.
-- A change in behavior comes with tests. A pull request without them will usually not be merged.
-- A bug fix ideally starts with a test that fails before the fix: a DNA unit test or sweettest for the backend, a Vitest test for the UI. A pull request with only a failing reproduction is welcome too.
-- We do not use Tryorama. Holochain no longer maintains it, and this repo uses [sweettest](./sweettest) for DNA integration tests.
+The Tauri levels need `tauri-driver`, installed once with `cargo install tauri-driver --locked`.
+They open the app on your display. Without one, run them under Xvfb: `xvfb-run -a make tauri-test`.
+
+- Every pull request to `main` that is out of draft runs formatting, clippy, the DNA hash check and the three unit levels. A level whose inputs the change does not touch passes without running.
+- Once a maintainer approves the pull request, sweettest and the Tauri UI tests run. Each approval of a new commit runs them again, and `main` runs them weekly and requires them before a merge.
+- A first-time contributor's runs wait for a maintainer to approve them, so say in the pull request which levels you ran.
 
 ## Changes that affect the network
 
@@ -95,8 +99,6 @@ Rules for Smart Agreement code that runs in the DNA (exact string amounts, never
 3. Add a line to the `## [Unreleased]` section of [CHANGELOG.md](./CHANGELOG.md) for anything a user would notice, under Fixed, Added or Changed, prefixed with the part it affects (`App:`, `UI:`, `DNA:`, `CLI:`). Leave out internal changes. `rave_engine` and `unyt_cli` keep their own changelogs in their crate folders.
 4. Before opening the pull request, run `cargo fmt`, `make ui-lint`, and the tests for the levels you touched.
 5. Fill in the pull request template, including AI disclosure.
-
-CI runs formatting, clippy, the unit tests and the DNA hash check on every pull request. Sweettest and the Tauri UI tests are expensive, so they run only when a maintainer adds the `ci:sweettest` or `ci:tauri-ui-tests` label. Run them locally and say in the pull request what you ran.
 
 Review is a conversation: reviewers may push small fixes to your branch, and you are welcome to question their suggestions.
 

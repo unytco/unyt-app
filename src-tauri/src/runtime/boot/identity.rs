@@ -7,7 +7,7 @@
 //! (`lair-keystore-config.yaml` + `store_file`). That keystore always holds the device
 //! seed, and — in **authenticated** mode — also an `hc-auth-agent-key`: there the hc-auth
 //! key is the on-chain identity, so it (not just the seed) has to survive an upgrade. In
-//! **open / unauthenticated** mode (e.g. the local testnet, hc-auth off) that file is never
+//! **open / unauthenticated** mode (hc-auth off) that file is never
 //! written and the agent key derives from the device seed alone, so the seed IS the whole
 //! identity to carry. Without carrying the keystore forward, every new version would boot an
 //! empty data-root lair: a NEW agent key (breaking DNA migration, which re-opens the chain
@@ -195,8 +195,8 @@ pub(crate) fn cleanup_partial(dest: &Path) -> Vec<PathBuf> {
 /// and its `lair-keystore-config.yaml`. The device seed in that store IS the identity (in
 /// open/unauthenticated mode it is the whole identity); the `hc-auth-agent-key`, written
 /// only in authenticated mode, is carried when present (see [`carry_data_root_lair`]) but is
-/// NOT required to qualify — requiring it stranded every unauthenticated (local-testnet)
-/// upgrade on a fresh key. Picks the highest version deterministically (parsed semver of the
+/// NOT required to qualify, since an open-mode upgrade has none and would otherwise get a
+/// fresh key. Picks the highest version deterministically (parsed semver of the
 /// dir name), NOT by mtime, which a backup/restore/rsync/touch can reorder. Skips the current
 /// version and any prior version predating the data-root lair layout (its lair in a
 /// `keystore/` subdir), which the direct-mode conductor cannot open.
@@ -429,11 +429,10 @@ mod tests {
 
     #[test]
     fn carries_open_mode_prior_without_hc_auth_key() {
-        // Open / unauthenticated mode (the local testnet, hc-auth off) never writes an
+        // Open / unauthenticated mode (hc-auth off) never writes an
         // `hc-auth-agent-key`: the prior lair is just a data-root config + store (the device
         // seed). It must still qualify as a carry source — the seed is the identity — and the
-        // absent auth key must NOT fail the carry. This is the regression the fix targets:
-        // requiring the auth key stranded every local-testnet upgrade on a fresh key.
+        // absent auth key must NOT fail the carry.
         let tmp = tempfile::tempdir().unwrap();
         let app_root = tmp.path();
         let src = app_root.join("0.1").join("holochain");

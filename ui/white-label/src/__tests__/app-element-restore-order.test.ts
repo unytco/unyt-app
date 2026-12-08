@@ -121,7 +121,6 @@ describe("app-root restore mapping (install-with-init_properties, no migration_i
   async function mountAndJoin(detailExtra: Record<string, unknown>): Promise<any> {
     const el: any = document.createElement("app-root");
     el._triggerSessionRestore = vi.fn().mockResolvedValue(undefined);
-    // happy-dom lacks the toast animation API the real notices use — record instead.
     el._showRestoreWaitingNotice = vi.fn();
     el._showRestoreFailedNotice = vi.fn();
     el._finishingHide = vi.fn();

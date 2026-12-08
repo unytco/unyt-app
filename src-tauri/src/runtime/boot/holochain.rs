@@ -128,7 +128,7 @@ pub struct AppNetworkConfig {
 
 /// Today's hardcoded endpoints for the given mode — the production defaults every
 /// build gets when no override env is set. Kept pure so tests can pin the exact
-/// URLs per mode (the local-testnet overrides must be provably inert when unset).
+/// URLs per mode (the bootstrap and relay URL overrides must be provably inert when unset).
 fn base_network_config(authenticated: bool) -> NetworkConfig {
     let mut network_config = NetworkConfig::default();
     if authenticated {

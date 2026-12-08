@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite
  * the dispatch contract AND the nav-bar's tab navigation.
  *
  * happy-dom notes:
- * - happy-dom 20.x provides a real ResizeObserver and a settable
+ * - happy-dom provides a real ResizeObserver and a settable
  *   window.innerWidth, so no stubs are needed.
  * - getBoundingClientRect() returns all-zero rects, so the animated
  *   `.active-indicator` geometry (left/width) is NOT asserted here — only the

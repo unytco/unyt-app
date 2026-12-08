@@ -119,14 +119,6 @@ const canvasCtxStub: any = new Proxy(
 );
 (globalThis.HTMLCanvasElement.prototype as any).getContext = () => canvasCtxStub;
 
-// transfer-out registers <sl-dialog> itself, so opening it runs the Web Animations
-// API that happy-dom does not implement.
-(globalThis.Element.prototype as any).getAnimations = () => [];
-(globalThis.Element.prototype as any).animate = () => ({
-  addEventListener: (_type: string, listener: () => void) => listener(),
-  cancel: () => {},
-});
-
 const OTHER = "uhCAk_other";
 
 function globalDef(unitFees: UnitFee[]) {

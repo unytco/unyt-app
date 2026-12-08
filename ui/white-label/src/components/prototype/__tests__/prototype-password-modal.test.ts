@@ -14,6 +14,9 @@ it.each([
   const el: any = document.createElement("prototype-password-modal");
   const granted = vi.fn();
   el.addEventListener("prototype-access-granted", granted);
+  const closed = new Promise(resolve =>
+    el.addEventListener("modal-closed", resolve, { once: true })
+  );
   el.isOpen = true;
   el.password = password;
   document.body.appendChild(el);
@@ -23,5 +26,8 @@ it.each([
 
   await vi.waitFor(() => expect(el.isLoading || el.errorMessage).toBeTruthy());
   expect(granted).toHaveBeenCalledTimes(unlocks ? 1 : 0);
+  // An unlock closes the dialog half a second later, and that must finish inside the test:
+  // after happy-dom's teardown the dialog's hide finds no `document`.
+  if (unlocks) await closed;
   el.remove();
 });

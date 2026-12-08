@@ -19,12 +19,14 @@ vi.mock("../services/db/abandoned-database-sweep", () => ({
 const { releaseRepoIn, buildValues, defines } = (import.meta as any).glob("../../vite.config.js", {
   eager: true,
 })["../../vite.config.js"];
-const tauriConfigs = (import.meta as any).glob(
-  ["../../../../src-tauri/tauri.conf.json", "../../../../src-tauri/tauri.testnet.conf.json"],
-  { eager: true, import: "default" }
-) as Record<string, any>;
-const BASE = tauriConfigs["../../../../src-tauri/tauri.conf.json"];
-const TESTNET = tauriConfigs["../../../../src-tauri/tauri.testnet.conf.json"];
+const BASE = (import.meta as any).glob("../../../../src-tauri/tauri.conf.json", {
+  eager: true,
+  import: "default",
+})["../../../../src-tauri/tauri.conf.json"];
+const RELEASE = {
+  productName: "Example Release",
+  plugins: { "deep-link": { desktop: { schemes: ["example-release"] } } },
+};
 
 const MAINNET = {
   VITE_HOT_BRIDGE_URL: "https://bridge.mainnet.example",
@@ -206,11 +208,11 @@ describe("the constants a build bakes", () => {
   });
 
   it("take the app's name, scheme and version from the --config files in TAURI_CONFIG", () => {
-    const config = JSON.stringify({ ...TESTNET, version: "0.2.0" });
+    const config = JSON.stringify({ ...RELEASE, version: "0.2.0" });
     expect(baked({ TAURI_ENV_PLATFORM: "linux", TAURI_CONFIG: config })).toMatchObject({
       __APP_VERSION__: "0.2.0",
-      __DEEP_LINK_SCHEMES__: TESTNET.plugins["deep-link"].desktop.schemes,
-      "import.meta.env.VITE_APP_NAME": TESTNET.productName,
+      __DEEP_LINK_SCHEMES__: ["example-release"],
+      "import.meta.env.VITE_APP_NAME": "Example Release",
     });
   });
 

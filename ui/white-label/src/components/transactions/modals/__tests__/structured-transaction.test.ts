@@ -76,14 +76,6 @@ const canvasCtxStub: any = new Proxy(
   }
 );
 (globalThis.HTMLCanvasElement.prototype as any).getContext = () => canvasCtxStub;
-(globalThis.Element.prototype as any).getAnimations ??= () => [];
-(globalThis.Element.prototype as any).animate ??= () => ({
-  finished: Promise.resolve(),
-  cancel() {},
-  finish() {},
-  addEventListener() {},
-  removeEventListener() {},
-});
 
 async function mount(): Promise<any> {
   const el: any = document.createElement("structured-transaction");

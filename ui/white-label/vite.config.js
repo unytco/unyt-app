@@ -261,7 +261,6 @@ export default defineConfig({
   define: defines(process.env),
   test: {
     environment: "happy-dom",
-    // happy-dom has no Web Animations API, which Shoelace's toast needs.
     setupFiles: ["src/__test-utils__/happy-dom-shims.ts", "src/__test-utils__/build-values.ts"],
     globals: false,
     include: ["src/**/__tests__/**/*.test.ts"],
