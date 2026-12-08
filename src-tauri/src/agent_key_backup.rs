@@ -264,7 +264,7 @@ mod tests {
             assert_eq!(entry.compression(), zip::CompressionMethod::Stored);
             let mut bytes = Vec::new();
             std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
-            entries.insert(entry.name().to_string(), bytes);
+            entries.insert(entry.name().unwrap().into_owned(), bytes);
         }
         let manifest: serde_json::Value =
             serde_json::from_slice(&entries.remove(MANIFEST).unwrap()).unwrap();
