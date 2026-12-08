@@ -8,11 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+
+- UI: **The Admin page's Upcoming Agreements column shows only a newer version of the enforced agreement.**
+- UI: **A trade or a counter proposal sends each amount exactly as the form shows it.**
+- UI: **The agreement form keeps the role you picked whatever its inputs are named, and submits amounts exactly as you type them.**
+- UI: **The agreement form submits nothing to a one-time agreement that already ran, and says so.**
+- App: **Opening a link while you restore an account leaves the restore intact.**
+
 ### Added
+
+- App: **Links open Unyt with a form filled in, or with a transaction.**
+- UI: **Each network card shows its DNA hash and copies it, and a transaction's details window has a button that copies its ID.**
+
 ### Changed
 
 - Unyt is licensed under the Functional Source License (FSL-1.1-ALv2), replacing CAL-1.0. Each version becomes Apache 2.0 two years after its release. `rave_engine` stays MIT; `unyt_cli` moves from GPL-3.0 to FSL.
 - UI: **Text is set in Inter on Linux, Windows and Android, and in the system font on macOS and iOS.**
+- UI: **The balances in the agent menu show the headings "Units of exchange" and "Units of measure".**
 
 ## [1.0.2]
 

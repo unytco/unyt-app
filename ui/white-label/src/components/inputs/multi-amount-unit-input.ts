@@ -1,7 +1,8 @@
 import { AsyncResult } from "@tnesh-stack/signals";
 import { css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { getCopy } from "../../copy/copy";
+import { fillCopy, getCopy } from "../../copy/copy";
+import { getLocale } from "../../copy/locale-store";
 import { connectionService } from "../../services";
 import { LiveLitElement } from "../../services/client/signal-store/store";
 import { customStyles } from "../../styles/custom-css";
@@ -16,16 +17,29 @@ import { globalDefinitionService } from "../../services/components/global-defini
 import type { ConversionSheetExt } from "../../types/conversion";
 import type { UnitFee } from "../../types/global";
 import { chargeOn } from "../../utils/fees";
-import { formatNumber } from "../../utils/formatters";
+import { formatNumber, formatNumberExact } from "../../utils/formatters";
 import type { UnitDetail } from "../../types/lane";
 import { getUnytTypeName } from "../../types/lane";
 import type { AmountUnitData } from "../../types/transactions";
 import "../dropdowns/select-unit";
 import "./amount-unit-input";
 
+/** The price a link gave in place of the row's amount. */
+export interface LinkPrice {
+  value: string;
+  currency: string;
+  /** Currency per unit, exact decimal text. */
+  rate: string;
+  /** The sheet's timestamp, in microseconds since the Unix epoch. */
+  sheetTime: number;
+}
+
+/** `price` stays only while the row keeps the amount and unit the link's price gave. */
+export type AmountRow = AmountUnitData & { price?: LinkPrice };
+
 @customElement("multi-amount-unit-input")
 export class MultiAmountUnitInput extends LiveLitElement {
-  @property({ type: Array }) amounts: AmountUnitData[] = [];
+  @property({ type: Array }) amounts: AmountRow[] = [];
   @property({ type: String }) label: string | null = null;
   @property({ type: String }) addButtonText: string = getCopy("add-another-amount");
   @property({ type: String }) amountPlaceholder: string = "0";
@@ -39,6 +53,9 @@ export class MultiAmountUnitInput extends LiveLitElement {
   @property({ type: String }) inputSize: "small" | "medium" = "small";
   @property({ type: String }) min: string = "0";
   @property({ type: String }) step: string = "1";
+  /** A link filled the form, so only the sheet's rates value it in another currency, and the rate
+   * API is never asked. */
+  @property({ type: Boolean }) fromLink: boolean = false;
   @state() private _isConected = false;
   /** Null until read, and null again if the read could not answer. */
   @state() private _unitFees: UnitFee[] | null = null;
@@ -108,6 +125,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
 
   override updated(changedProperties: Map<PropertyKey, unknown>) {
     super.updated(changedProperties);
+    if (this.fromLink) return;
     requestFallbackRateForSheet(this.conversionSheet, this.getUserReferenceCode(), () =>
       this.requestUpdate()
     );
@@ -122,6 +140,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
     const userRefCode = this.getUserReferenceCode();
     const sheetValue = convertFromSheetReference(totalInSheetRef, sheet, userRefCode);
     if (sheetValue != null) return { value: sheetValue, source: "sheet" };
+    if (this.fromLink) return null;
 
     const fallbackRate = getCachedFxRate(this.getSheetReferenceCode(), userRefCode);
     if (fallbackRate == null) return null;
@@ -243,6 +262,16 @@ export class MultiAmountUnitInput extends LiveLitElement {
         color: var(--sl-color-neutral-600);
         margin-top: 0.5em;
         padding: 0 0.5em;
+      }
+
+      .link-price-line {
+        font-size: 0.75rem;
+        color: var(--sl-color-neutral-600);
+        padding: 0 2.25em 0 1.75em;
+      }
+
+      .link-price-line.input-size-medium {
+        padding: 0 2.5rem 0 2rem;
       }
 
       .unit-cell {
@@ -561,23 +590,27 @@ export class MultiAmountUnitInput extends LiveLitElement {
     }
 
     let duplicateFound = false;
-    const newAmounts = this.amounts.map((item, i) => {
+    const newAmounts = this.amounts.map((item, i): AmountRow => {
       const itemType = item.type || "debit";
       const currentItemType = type || this.amounts[index]?.type || "debit";
+      const { price, ...row } = item;
 
       if (i === index) {
-        return { amount: cleanedAmount, unit, type: currentItemType };
+        const edited = { amount: cleanedAmount, unit, type: currentItemType };
+        const holdsPricedAmount =
+          price && cleanedAmount === item.amount && unit?.index === item.unit?.index;
+        return holdsPricedAmount ? { ...edited, price } : edited;
       }
 
       // 1. Unselect logic (Within Side): If the newly selected unit is already in the SAME section, unselect it
       if (unit && item.unit && item.unit.index === unit.index && itemType === currentItemType) {
-        return { ...item, unit: null };
+        return { ...row, unit: null };
       }
 
       // 2. Unselect logic (Across Side): If the newly selected unit is already in the opposite section, unselect it
       if (unit && item.unit && item.unit.index === unit.index && itemType !== currentItemType) {
         duplicateFound = true;
-        return { ...item, unit: null };
+        return { ...row, unit: null };
       }
 
       return item;
@@ -675,48 +708,6 @@ export class MultiAmountUnitInput extends LiveLitElement {
         composed: true,
       })
     );
-  }
-
-  /**
-   * Returns a signed amount object where:
-   * - Keys are unit indices (as strings)
-   * - Values are signed amounts (as strings)
-   * - Credits are positive, debits are negative
-   * - Amounts for the same unit are summed
-   *
-   * @returns Record<string, string> | null - null if no valid amounts
-   */
-  public getSignedAmountObject(): Record<string, string> | null {
-    if (this.amounts.length === 0) return null;
-
-    const amountObject: Record<string, number> = {};
-
-    for (const item of this.amounts) {
-      if (!item.amount || !item.unit) continue;
-
-      const unitIndex = item.unit.index?.toString() || "0";
-      const numAmount = parseFloat(item.amount);
-      if (isNaN(numAmount)) continue;
-
-      // Apply sign based on type: credit = positive, debit = negative
-      const sign = item.type === "credit" ? 1 : -1;
-      const signedAmount = numAmount * sign;
-
-      // Sum amounts for the same unit
-      if (amountObject[unitIndex] !== undefined) {
-        amountObject[unitIndex] += signedAmount;
-      } else {
-        amountObject[unitIndex] = signedAmount;
-      }
-    }
-
-    // Convert to string format
-    const result: Record<string, string> = {};
-    for (const [index, value] of Object.entries(amountObject)) {
-      result[index] = value.toString();
-    }
-
-    return Object.keys(result).length > 0 ? result : null;
   }
 
   private handleDragStart(e: DragEvent, index: number) {
@@ -836,6 +827,25 @@ export class MultiAmountUnitInput extends LiveLitElement {
     if (section) {
       section.classList.remove("drag-over");
     }
+  }
+
+  private renderPriceLine({ price, unit }: AmountRow) {
+    if (!price || !unit) return nothing;
+    const time = new Date(price.sheetTime / 1000).toLocaleTimeString(getLocale(), {
+      timeStyle: "short",
+      hourCycle: "h23",
+    });
+    return html`
+      <div class="link-price-line ${this.inputSize === "medium" ? "input-size-medium" : ""}">
+        ${fillCopy("link-price-line", {
+          price: formatNumberExact(price.value),
+          currency: price.currency,
+          rate: formatNumberExact(price.rate),
+          unit: unit.unit_symbol,
+          time,
+        })}
+      </div>
+    `;
   }
 
   override render() {
@@ -984,6 +994,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
                                   <select-unit
                                     .unytStore=${connectionService.unytStore}
                                     .filterOutMeasurementUnits=${this.filterOutMeasurementUnits}
+                                    .fromLink=${this.fromLink}
                                     .excludeUnitIndexes=${allExcluded}
                                     .selectedUnit=${item.unit}
                                     size=${this.inputSize}
@@ -1009,6 +1020,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
                                     : ""}
                                 </div>
                               </div>
+                              ${this.renderPriceLine(item)}
                             `;
                           })}
                         `
@@ -1150,6 +1162,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
                                   <select-unit
                                     .unytStore=${connectionService.unytStore}
                                     .filterOutMeasurementUnits=${this.filterOutMeasurementUnits}
+                                    .fromLink=${this.fromLink}
                                     .excludeUnitIndexes=${allExcluded}
                                     .selectedUnit=${item.unit}
                                     size=${this.inputSize}
@@ -1175,6 +1188,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
                                     : ""}
                                 </div>
                               </div>
+                              ${this.renderPriceLine(item)}
                             `;
                           })}
                         `

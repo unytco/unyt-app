@@ -5,7 +5,8 @@
  * walk inside the page via `browser.execute`.
  */
 
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const WALK = `function* walk(r){for(const e of r.querySelectorAll('*')){yield e; if(e.shadowRoot) yield* walk(e.shadowRoot);}}`;
@@ -224,6 +225,200 @@ export async function deepCallMethod(
     method,
     arg,
   );
+}
+
+/** Opens the pay or request form through <transactions-view>'s `openLink`, the call an app link
+ * ends in. A row names its unit by its exact symbol. Returns "opened", or why the form did not
+ * open. */
+export async function openFilledForm(
+  form: "pay" | "request",
+  fill: { to?: string; memo?: string; rows: { amount: string; unit: string }[] },
+): Promise<string> {
+  return browser.execute(
+    new Function(
+      "form",
+      "fill",
+      `${WALK} for(const view of walk(document)){if(view.tagName.toLowerCase()!=='transactions-view')continue;` +
+        `const units=view.unytStore?.globalUnits?.get();if(units?.status!=='completed')return 'units not loaded';` +
+        `const rows=[];for(const row of fill.rows){const unit=units.value.find(u=>u.unit_symbol===row.unit);` +
+        `if(!unit)return 'no unit '+row.unit;rows.push({amount:row.amount,unit});}` +
+        `return view.openLink({form,prefill:{...fill,rows}});}return 'no transactions-view';`,
+    ) as any,
+    form,
+    fill,
+  );
+}
+
+export async function payFormFill() {
+  const rows = ((await deepGetProp("transfer-credits", "transfers")) ?? []) as {
+    amount: string;
+    unit: { unit_symbol: string } | null;
+  }[];
+  return {
+    mode: await deepGetProp("transfer-credits", "transactionMode"),
+    to: await deepGetProp("transfer-credits", "counterparty"),
+    memo: await deepGetProp("transfer-credits", "note"),
+    rows: rows.map(row => `${row.amount} ${row.unit?.unit_symbol}`),
+    fromLink: await deepGetProp("transfer-credits", "_fromLink"),
+  };
+}
+
+export async function toastsSaying(text: string): Promise<number> {
+  return browser.execute(
+    new Function(
+      "text",
+      `${WALK} let n=0;for(const e of walk(document)){if(e.tagName.toLowerCase()==='sl-alert'&&(e.textContent||'').includes(text))n++;}return n;`,
+    ) as any,
+    text,
+  );
+}
+
+export async function waitForToast(text: string): Promise<void> {
+  await browser.waitUntil(async () => (await toastsSaying(text)) > 0, {
+    timeout: 15_000,
+    interval: 250,
+    timeoutMsg: `toast "${text}" never appeared`,
+  });
+}
+
+export async function closeAllModals(): Promise<void> {
+  await deepCallMethod("transactions-view", "_handleDialogClose");
+  await browser.pause(350);
+}
+
+/** Every modal host renders while closed, so this waits for its `isOpen` and for `minEls`
+ * elements in its shadow root. The pause lets the dialog's open transition finish. */
+export async function waitModalOpen(tag: string, minEls = 5): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      (await deepGetProp(tag, "isOpen")) === true &&
+      (await deepDescendantCount(tag)) >= minEls,
+    {
+      timeout: 20_000,
+      interval: 250,
+      timeoutMsg: `<${tag}> never opened (isOpen=true) with rendered content`,
+    },
+  );
+  await browser.pause(400);
+}
+
+/** A form a link filled takes a click only after one unbroken second in a focused, visible
+ * window. This waits half a second more. */
+export const LINK_FORM_ARMS_MS = 1_500;
+
+const appConfig = JSON.parse(
+  readFileSync(path.resolve(__dirname, "..", "..", "src-tauri", "tauri.conf.json"), "utf8"),
+);
+
+/** The DNA hash the mock runtime gives every network. */
+const MOCK_NETWORK = "uhC0kAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB";
+
+export function appLink(action: string, values: [string, string][]): string {
+  const scheme = appConfig.plugins["deep-link"].desktop.schemes[0];
+  const query = values.map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("&");
+  return `${scheme}://${MOCK_NETWORK}/${action}?${query}`;
+}
+
+let busAddress: Promise<string> | undefined;
+
+/** The single-instance plugin finds a running app on the session bus. A bus of the run's own
+ * keeps it from finding a Unyt Dev the user already runs, and exists where the run has no
+ * session bus. Its config is written here, since the nix shell's `dbus-daemon --session` reads
+ * /etc/dbus-1/session.conf, which a host can lack. */
+function ownBus(): Promise<string> {
+  busAddress ??= new Promise((resolve, reject) => {
+    const sandbox = process.env.UNYT_UI_TEST_SANDBOX!;
+    const config = path.join(sandbox, "bus.conf");
+    writeFileSync(
+      config,
+      `<busconfig><type>session</type><listen>unix:path=${path.join(sandbox, "bus")}</listen>` +
+        `<auth>EXTERNAL</auth><policy context="default"><allow send_destination="*" eavesdrop="true"/>` +
+        `<allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`,
+    );
+    const daemon = spawn(
+      "dbus-daemon",
+      ["--nofork", "--print-address=1", `--config-file=${config}`],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    process.once("exit", () => daemon.kill());
+    daemon.once("error", reject);
+    daemon.once("exit", code => reject(new Error(`dbus-daemon quit with ${code}`)));
+    daemon.stdout!.once("data", address => resolve(String(address).trim()));
+  });
+  return busAddress;
+}
+
+/** Starts the app in a new WebDriver session with `args` as its arguments and the
+ * single-instance plugin on, which a non-empty `AGENT_ID` turns off. tauri-driver gives the app
+ * its own environment, so a script sets this one. `env` adds to it. */
+export async function launchWith(args: string[], env: Record<string, string> = {}): Promise<void> {
+  const launcher = path.join(process.env.UNYT_UI_TEST_SANDBOX!, "bin", "unyt-as-installed");
+  const exports = { ...env, DBUS_SESSION_BUS_ADDRESS: await ownBus() };
+  writeFileSync(
+    launcher,
+    "#!/bin/sh\nunset AGENT_ID\n" +
+      Object.entries(exports)
+        .map(([name, value]) => `export ${name}='${value}'\n`)
+        .join("") +
+      `exec '${process.env.UNYT_UI_TEST_APP}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  await browser.reloadSession({
+    "tauri:options": { application: launcher, args },
+  } as WebdriverIO.Capabilities);
+}
+
+/** Starts a second app with `link` as its only argument, as the system does for a link while
+ * the app runs. Resolves with its exit code once it quits. The single-instance plugin exits 0
+ * once it finds a running app, whether or not its handover arrived. */
+export async function launchAgain(link: string): Promise<number | null> {
+  const { AGENT_ID: _, ...env } = process.env;
+  const second = spawn(process.env.UNYT_UI_TEST_APP!, [link], {
+    env: { ...env, DBUS_SESSION_BUS_ADDRESS: await ownBus() },
+    stdio: "inherit",
+  });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      second.kill();
+      reject(new Error("the second app never quit, so it found no running app"));
+    }, 60_000);
+    second.once("error", reject);
+    second.once("exit", code => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+  });
+}
+
+/** How many times the app's log says it held a link to `action` on the mock network. */
+export function linksHeld(action: string): number {
+  const logs = path.join(process.env.UNYT_UI_TEST_SANDBOX!, "data", appConfig.identifier, "logs");
+  const line = `Holding a link to ${action} on ${MOCK_NETWORK}`;
+  return readdirSync(logs).reduce(
+    (count, file) => count + readFileSync(path.join(logs, file), "utf8").split(line).length - 1,
+    0,
+  );
+}
+
+/** The app that holds the single-instance lock on the run's own bus, by its pid and its
+ * arguments after the binary, or null while no app holds it. */
+export async function lockHolder(): Promise<{ pid: number; args: string[] } | null> {
+  const reply = spawnSync(
+    "dbus-send",
+    [
+      `--bus=${await ownBus()}`,
+      "--print-reply",
+      "--dest=org.freedesktop.DBus",
+      "/org/freedesktop/DBus",
+      "org.freedesktop.DBus.GetConnectionUnixProcessID",
+      `string:${appConfig.identifier}.SingleInstance`,
+    ],
+    { encoding: "utf8" },
+  );
+  const pid = Number(/uint32 (\d+)/.exec(reply.stdout)?.[1]);
+  if (!pid) return null;
+  const args = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").slice(1, -1);
+  return { pid, args };
 }
 
 /** The mock scenario this launch is actually running (`UNYT_MOCK_SCENARIO` -> Rust ->

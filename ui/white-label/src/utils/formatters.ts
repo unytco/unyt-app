@@ -581,7 +581,6 @@ export const extractErrorMessage = (error: any): [string, string] | false => {
       const output =
         extractQuotedSegmentAfterMarker(error.message, "Guest(") ||
         error.message.substring(error.message.indexOf(`Guest(`) + 6);
-      console.error("Guest error:", output);
       return [output, describeThrown(error)];
     }
 
@@ -597,7 +596,6 @@ export const extractErrorMessage = (error: any): [string, string] | false => {
       const content =
         extractQuotedSegmentAfterMarker(error.message, "Host(") ||
         error.message.substring(error.message.indexOf(`Host(`) + 5);
-      console.error("Host error:", content);
       if (content.includes("A mandatory record is missing")) {
         return [getCopy("mandatory-record-missing-2"), describeThrown(error)];
       }

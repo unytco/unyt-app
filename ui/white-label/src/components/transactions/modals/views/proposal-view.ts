@@ -1,4 +1,4 @@
-import { css, html, LitElement, PropertyValues } from "lit";
+import { css, html, LitElement, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Transaction } from "../../../../types/transactions";
 import { UnitDetail } from "../../../../types/lane";
@@ -25,6 +25,7 @@ export class ProposalView extends LitElement {
   @property({ type: Object }) transaction!: Transaction;
   @property({ type: Array }) units: UnitDetail[] = [];
   @property({ type: String }) tableType?: string;
+  @property({ type: Boolean }) readOnly = false;
   @state() private loading: boolean = false;
   @state() private error: string | null = null;
   @state() private locale = getLocale();
@@ -256,28 +257,32 @@ export class ProposalView extends LitElement {
               </div>
             `
           : ""}
-        <div class="action-buttons">
-          <sl-button
-            variant="danger"
-            size="medium"
-            @click=${() => this._handleReject()}
-            ?disabled=${this.loading}
-          >
-            <sl-icon slot="prefix" library="material" name="trash"></sl-icon>
-            ${getCopy("decline-payment")}
-          </sl-button>
-          <sl-button
-            class="unyt-accept-action"
-            variant="primary"
-            size="medium"
-            @click=${() => this._handleAccept()}
-            ?loading=${this.loading}
-            ?disabled=${this.loading}
-          >
-            <sl-icon slot="prefix" library="material" name="box-arrow-right"></sl-icon>
-            ${getCopy("pay-invoice")}
-          </sl-button>
-        </div>
+        ${this.readOnly
+          ? nothing
+          : html`
+              <div class="action-buttons">
+                <sl-button
+                  variant="danger"
+                  size="medium"
+                  @click=${() => this._handleReject()}
+                  ?disabled=${this.loading}
+                >
+                  <sl-icon slot="prefix" library="material" name="trash"></sl-icon>
+                  ${getCopy("decline-payment")}
+                </sl-button>
+                <sl-button
+                  class="unyt-accept-action"
+                  variant="primary"
+                  size="medium"
+                  @click=${() => this._handleAccept()}
+                  ?loading=${this.loading}
+                  ?disabled=${this.loading}
+                >
+                  <sl-icon slot="prefix" library="material" name="box-arrow-right"></sl-icon>
+                  ${getCopy("pay-invoice")}
+                </sl-button>
+              </div>
+            `}
       </div>
     `;
   }

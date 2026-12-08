@@ -11,6 +11,7 @@ Unyt is peer-to-peer accounting software built on [Holochain](https://holochain.
 
 - [Testing](./TESTING.md): what each test level proves, with the commands in [CONTRIBUTING.md](./CONTRIBUTING.md#tests)
 - [RAVE engine](./docs/rave-engine.md)
+- [App links](./docs/app-links.md): the links that open Unyt with a form filled in, and how they reach the form
 - [UI design (Penpot)](https://design.penpot.app/#/workspace?team-id=c514c1fb-1cda-8125-8008-a7fceea525fa&file-id=45145cff-4092-8110-8008-ab7b0dcfd713) — the app's screens and the review pages for UI changes
 
 ## Environment Setup

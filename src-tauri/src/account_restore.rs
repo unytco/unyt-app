@@ -47,7 +47,7 @@ pub fn retry_account_restore() {
 #[tauri::command]
 pub fn abandon_account_restore(app_handle: AppHandle) -> Result<(), String> {
     marker::mark_abandoned(&unlocked_keystore()?.dir)?;
-    app_handle.restart()
+    crate::deep_link::restart(&app_handle)
 }
 
 #[tauri::command]
@@ -67,7 +67,7 @@ pub async fn join_fresh_after_restore(app_handle: AppHandle) -> Result<(), Comma
         disabled.map_err(|e| format!("{e:?}"))
     };
     press_join_fresh(dir, disable).await?;
-    app_handle.restart()
+    crate::deep_link::restart(&app_handle)
 }
 
 /// The marker goes before the disable, so the restore of this run makes no change after

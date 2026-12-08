@@ -2,7 +2,7 @@ import {
   assertMockBuild,
   bootToAppShell,
   clearMigrationState,
-  deepCallMethod,
+  closeAllModals,
   deepClickCssInHost,
   deepDescendantCount,
   deepExistsCssInHost,
@@ -11,10 +11,13 @@ import {
   deepHasText,
   deepSetProp,
   navigateTo,
+  openFilledForm,
+  payFormFill,
   setMigrationControl,
   snap,
   waitForTag,
   waitForText,
+  waitModalOpen,
 } from "./helpers";
 
 /**
@@ -28,8 +31,8 @@ import {
  *       history table; #!/transactions is navigated for real.
  *   (b) driven-@state — every modal's `.isOpen` is bound to a `_show*` @state on
  *       <transactions-view>; flipping that @state (deepSetProp) opens the REAL modal
- *       through its real render path (the same seam mocked-reload-pay-settings uses
- *       for the pay modal, and mocked-migration uses for the wizard). Modals that
+ *       through its real render path (the same seam mocked-migration uses for the
+ *       wizard). Modals that
  *       need a row/agreement are handed REAL data: the transaction detail gets the
  *       mock-served seeded Commitment off the loaded table, and the act-on form gets
  *       the registry agreement the wizard's own init created (completed from the
@@ -41,7 +44,7 @@ import {
  * painted-content floor) via waitModalOpen before snapping.
  *
  * There is NO funded transfer here: transfer-credits/propose are opened (and, for
- * transfer-credits, prefilled via the component's public preload()), not settled
+ * transfer-credits, filled through `openFilledForm`), not settled
  * against a real balance. The pending-migration banner is switched OFF (pending:false)
  * so it doesn't overlay the transaction surfaces.
  */
@@ -49,32 +52,6 @@ import {
 /** Set a @state prop on the mounted <transactions-view>. */
 async function setViewProp(prop: string, val: unknown): Promise<boolean> {
   return deepSetProp("transactions-view", prop, val);
-}
-
-/** Close every modal the view can host (the view's own reset), then settle. */
-async function closeAllModals(): Promise<void> {
-  await deepCallMethod("transactions-view", "_handleDialogClose");
-  await browser.pause(350);
-}
-
-/** Wait until <tag>'s modal is genuinely OPEN — the host's `.isOpen` is true (the
- * hosts render unconditionally, so existence is a tautology; isOpen is what the
- * view's `_show*` @state actually drives) AND its shadow root has painted at least
- * `minEls` elements (guard/empty branches are small surfaces, hence the low default
- * floor; content-rich modals pass 15+). Ends with a short settle so the sl-dialog
- * open transition isn't captured mid-fade. */
-async function waitModalOpen(tag: string, minEls = 5): Promise<void> {
-  await browser.waitUntil(
-    async () =>
-      (await deepGetProp(tag, "isOpen")) === true &&
-      (await deepDescendantCount(tag)) >= minEls,
-    {
-      timeout: 20_000,
-      interval: 250,
-      timeoutMsg: `<${tag}> never opened (isOpen=true) with rendered content`,
-    }
-  );
-  await browser.pause(400);
 }
 
 describe("Mocked transactions gallery (real app, mocked conductor)", () => {
@@ -96,8 +73,8 @@ describe("Mocked transactions gallery (real app, mocked conductor)", () => {
     await setMigrationControl({ pending: false });
     await bootToAppShell();
     other = await browser.execute(() => (window as any).__UNYT_MOCK_AGENTS__?.other);
-    // Guard the mock global: if the hook were renamed/absent, preload() would fall
-    // back to a BLANK recipient and the "prefilled" shots would ship empty, green.
+    // Guard the mock global: if the hook were renamed/absent, the filled form would
+    // open with a BLANK recipient and the "prefilled" shots would ship empty, green.
     expect(typeof other).toBe("string");
     await navigateTo("transactions");
     await waitForTag("transactions-view");
@@ -140,20 +117,17 @@ describe("Mocked transactions gallery (real app, mocked conductor)", () => {
     expect(await deepGetProp("transfer-credits", "isOpen")).toBe(true);
     await snap("pay-empty");
 
-    // Prefilled via the component's public preload() (skip-next-reset keeps values,
-    // exactly the deep-link flow) — a 5 ZF debit to the mock counterparty with a note.
-    // Close first, THEN preload on the closed modal, THEN reopen — the open-transition
-    // is where skip-next-reset applies (same order as the Request shot below).
     await closeAllModals();
-    await deepCallMethod("transfer-credits", "preload", {
+    const fill = { to: other, memo: "lunch", rows: [{ amount: "5", unit: "ZF" }] };
+    expect(await openFilledForm("pay", fill)).toBe("opened");
+    await waitModalOpen("transfer-credits", 15);
+    expect(await payFormFill()).toEqual({
       mode: "pay",
       to: other,
-      note: "lunch",
-      transfers: [{ amount: "5", unit: "ZF" }],
+      memo: "lunch",
+      rows: ["5 ZF"],
+      fromLink: true,
     });
-    await setViewProp("_transferCreditsMode", "pay");
-    await setViewProp("_showTransferCredits", true);
-    await waitModalOpen("transfer-credits", 15);
     await snap("pay-prefilled");
 
     // Validation edge: reopen empty, click the real submit button → the real
@@ -179,16 +153,16 @@ describe("Mocked transactions gallery (real app, mocked conductor)", () => {
   });
 
   it("opens the Request modal (direct commitment, credit)", async () => {
-    await deepCallMethod("transfer-credits", "preload", {
+    const fill = { to: other, memo: "invoice #12", rows: [{ amount: "3", unit: "ZF" }] };
+    expect(await openFilledForm("request", fill)).toBe("opened");
+    await waitModalOpen("transfer-credits", 15);
+    expect(await payFormFill()).toEqual({
       mode: "request",
       to: other,
-      note: "invoice #12",
-      transfers: [{ amount: "3", unit: "ZF" }],
+      memo: "invoice #12",
+      rows: ["3 ZF"],
+      fromLink: true,
     });
-    await setViewProp("_transferCreditsMode", "request");
-    expect(await setViewProp("_showTransferCredits", true)).toBe(true);
-    await waitModalOpen("transfer-credits", 15);
-    expect(await deepGetProp("transfer-credits", "isOpen")).toBe(true);
     await snap("request-prefilled");
     await closeAllModals();
   });

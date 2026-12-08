@@ -10,6 +10,9 @@ const { getCurrentGlobalDefinitionMock, connState, connectionServiceStub } = vi.
   const connState = {
     myPubKeyB64: "uhCAk_me" as string | null,
     units: [] as unknown[],
+    sheet: null as unknown,
+    settings: {} as Record<string, unknown>,
+    balance: {} as Record<string, string>,
   };
   return {
     getCurrentGlobalDefinitionMock: vi.fn(),
@@ -24,11 +27,16 @@ const { getCurrentGlobalDefinitionMock, connState, connectionServiceStub } = vi.
         ledger: {
           get: () => ({
             status: "completed",
-            value: [{ balance: {}, fees_owed: {}, proposed_balance: null }],
+            value: [{ balance: connState.balance, fees_owed: {}, proposed_balance: null }],
           }),
         },
-        latestConversionSheet: { get: () => ({ status: "pending" }) },
-        agentSettings: { get: () => ({ status: "completed", value: [{}] }) },
+        latestConversionSheet: {
+          get: () =>
+            connState.sheet
+              ? { status: "completed", value: [connState.sheet] }
+              : { status: "pending" },
+        },
+        agentSettings: { get: () => ({ status: "completed", value: [connState.settings] }) },
       },
     },
   };
@@ -49,6 +57,8 @@ import type { UnitFee } from "../../../types/global";
 import type { UnitDetail } from "../../../types/lane";
 import { iconExists } from "../../../__test-utils__/icon-assets";
 import { unitFee } from "../../../__test-utils__/unit-fee";
+import { seedFxRate } from "../../../__test-utils__/fx-rate-cache";
+import { __resetFxRateState } from "../../../services/fx-rates-service";
 
 const ZF = {
   index: 0,
@@ -67,6 +77,30 @@ const HF = {
   unit_description: "",
   unit_color: "#222222",
 } as unknown as UnitDetail;
+
+const KWH = {
+  index: 2,
+  unit_type: { MeasurementUnit: { precision: 3 } },
+  unit_symbol: "KWH",
+  unit_name: "Kilowatt hour",
+  unit_description: "",
+  unit_color: "#333333",
+} as unknown as UnitDetail;
+
+/** No JPY rate, so JPY is the currency this sheet lacks. */
+const SHEET = {
+  hash: "uhCkk_sheet",
+  timestamp: 0,
+  entry: {
+    reference_unit: { symbol: "$", name: "US Dollar" },
+    data: {
+      "1": { current_price: "0.0016", volume: "0", net_change: "0", sources: [], contract: null },
+    },
+    forex_rates: [{ symbol: "EUR", name: "Euro", rate: "0.93" }],
+    additional_data: null,
+    global_definition: "uhCkk_gd",
+  },
+};
 
 function globalDef(unitFees: UnitFee[]) {
   return {
@@ -107,6 +141,11 @@ async function type(el: any, value: string): Promise<void> {
 beforeEach(() => {
   connState.myPubKeyB64 = "uhCAk_me";
   connState.units = [ZF, HF];
+  connState.sheet = null;
+  connState.settings = {};
+  connState.balance = {};
+  localStorage.clear();
+  __resetFxRateState();
   getCurrentGlobalDefinitionMock.mockReset().mockResolvedValue(globalDef([unitFee()]));
 });
 
@@ -246,5 +285,139 @@ describe("multi-amount-unit-input duplicate-unit warning", () => {
 
     expect(el.shadowRoot.querySelector(".duplicate-warning")).not.toBeNull();
     expect(el.amounts.find((a: any) => a.type === "debit").unit).toBeNull();
+  });
+});
+
+describe("multi-amount-unit-input rows a link filled", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const SHEET_TIME = new Date(2026, 10, 30, 14, 0).getTime() * 1000;
+  const priced = {
+    amount: "30625",
+    unit: HF,
+    type: "debit" as const,
+    price: { value: "49", currency: "USD", rate: "0.0016", sheetTime: SHEET_TIME },
+  };
+
+  const priceLines = (el: any): string[] =>
+    Array.from(el.shadowRoot.querySelectorAll(".link-price-line")).map((node: any) =>
+      (node.textContent ?? "").replace(/\s+/g, " ").trim()
+    );
+
+  const valueLines = (el: any): string[] =>
+    Array.from(el.shadowRoot.querySelectorAll(".est-value-line:not(.fee-est-line)")).map(
+      (node: any) => (node.textContent ?? "").replace(/\s+/g, " ").trim()
+    );
+
+  const pickerFiat = (el: any): string[] => {
+    const picker = el.shadowRoot.querySelector("select-unit");
+    return Array.from(picker.shadowRoot.querySelectorAll(".token-shortcode, .balance-fiat")).map(
+      (node: any) => (node.textContent ?? "").replace(/\s+/g, " ").trim()
+    );
+  };
+
+  it("shows a measurement unit in its row, and keeps it out of the picker", async () => {
+    connState.units = [ZF, HF, KWH];
+
+    const el = await mount({
+      filterOutMeasurementUnits: true,
+      amounts: [{ amount: "5", unit: KWH, type: "debit" }],
+    });
+
+    const picker = el.shadowRoot.querySelector("select-unit");
+    expect(picker.shadowRoot.querySelector(".trigger-label").textContent.trim()).toBe("KWH");
+    const listed = Array.from(picker.shadowRoot.querySelectorAll(".token-name")).map((node: any) =>
+      node.textContent.trim()
+    );
+    expect(listed).toEqual(["Fuel", "HoloFuel"]);
+  });
+
+  it("shows the price, the rate and the sheet's time beside an amount a price filled", async () => {
+    const el = await mount({ fromLink: true, amounts: [priced] });
+
+    expect(priceLines(el)).toEqual(["49 USD at 0.0016 USD per HF, prices of 14:00"]);
+  });
+
+  it("drops the price line once the row's amount changes", async () => {
+    const el = await mount({ fromLink: true, amounts: [priced] });
+    expect(priceLines(el)).toHaveLength(1);
+
+    await type(el, "30000");
+
+    expect(priceLines(el)).toEqual([]);
+  });
+
+  it("drops the price line once the row's unit changes", async () => {
+    const el = await mount({ fromLink: true, amounts: [priced] });
+    expect(priceLines(el)).toHaveLength(1);
+
+    const picker = el.shadowRoot.querySelector("select-unit") as HTMLElement;
+    picker.dispatchEvent(new CustomEvent("unit-selected", { detail: { unit: ZF } }));
+    await el.updateComplete;
+
+    expect(priceLines(el)).toEqual([]);
+  });
+
+  it("drops the price line once another row takes the row's unit", async () => {
+    const el = await mount({
+      fromLink: true,
+      visibleSections: "both",
+      amounts: [priced, { amount: "5", unit: ZF, type: "credit" }],
+    });
+    expect(priceLines(el)).toHaveLength(1);
+
+    const creditPicker = el.shadowRoot.querySelector(".section.credit select-unit") as HTMLElement;
+    creditPicker.dispatchEvent(new CustomEvent("unit-selected", { detail: { unit: HF } }));
+    await el.updateComplete;
+
+    expect(priceLines(el)).toEqual([]);
+  });
+
+  it("values a link form in another currency from the sheet's rate", async () => {
+    connState.sheet = SHEET;
+    connState.settings = { referenceCurrency: "EUR" };
+
+    const el = await mount({
+      fromLink: true,
+      amounts: [{ amount: "1000", unit: HF, type: "debit" }],
+    });
+
+    expect(valueLines(el)).toEqual(["*est. value EUR 1.49 Euro"]);
+  });
+
+  it("values a link form in no currency the sheet lacks, also with an API rate held", async () => {
+    connState.sheet = SHEET;
+    connState.settings = { referenceCurrency: "JPY" };
+    connState.balance = { "1": "1000" };
+    seedFxRate("USD->JPY", 150);
+    const amounts = [{ amount: "1000", unit: HF, type: "debit" }];
+
+    // The same rows outside a link form take the held rate, so the fixture reaches the API path.
+    const plain = await mount({ amounts });
+    expect(valueLines(plain)).toEqual(["*est. value JPY 240.00 JPY (API fallback)"]);
+    expect(pickerFiat(plain)).toEqual(["ZF", "HF • $0.24", "JPY 240.00"]);
+    plain.remove();
+
+    const fromLink = await mount({ fromLink: true, amounts });
+    expect(valueLines(fromLink)).toEqual([]);
+    expect(pickerFiat(fromLink)).toEqual(["ZF", "HF"]);
+  });
+
+  it("asks the rate API nothing for a link form", async () => {
+    connState.sheet = SHEET;
+    connState.settings = { referenceCurrency: "JPY" };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const amounts = [{ amount: "1000", unit: HF, type: "debit" }];
+
+    const fromLink = await mount({ fromLink: true, amounts });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fromLink.remove();
+
+    // The same rows outside a link form do ask, so the fixture reaches the request.
+    await mount({ amounts });
+    expect(fetchSpy).toHaveBeenCalled();
   });
 });

@@ -9,6 +9,8 @@ import { renderDate } from "../shared/shared-render";
 import { connectionService } from "../../../services";
 import { SmartAgreement } from "../../../types/agreement";
 import { LiveLitElement } from "../../../services/client/signal-store/store";
+import { isExampleAgreement } from "../../../utils/agreement-folders";
+import { canActInRole } from "../../../utils/agreement-roles";
 
 @customElement("agreement-actions")
 export class SelectStructuredTransaction extends LiveLitElement {
@@ -33,6 +35,10 @@ export class SelectStructuredTransaction extends LiveLitElement {
   get privateAgreementsRes() {
     if (!this._isConnected || !this.isOpen) return { status: "pending" };
     return connectionService.unytStore?.privateAgreements.get();
+  }
+
+  private get myKey(): string {
+    return this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : "";
   }
 
   private _handleDialogOpen() {}
@@ -184,8 +190,7 @@ export class SelectStructuredTransaction extends LiveLitElement {
     if (this.mode && this.mode !== "execute") return html``;
     const isAuthorized =
       (agreement.executor_rules as any) === "Any" ||
-      (agreement.executor_rules as any)["AuthorizedExecutor"] ==
-        (this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : "");
+      (agreement.executor_rules as any)["AuthorizedExecutor"] == this.myKey;
     if (!isAuthorized) {
       return html``; // Skip rendering button if not authorized
     }
@@ -220,15 +225,7 @@ export class SelectStructuredTransaction extends LiveLitElement {
         if (this.mode === "send" && !sendRoles.some(r => roleId.includes(r))) return html``;
         if (this.mode === "collect" && !collectRoles.some(r => roleId.includes(r))) return html``;
 
-        const isAuthorized =
-          role.qualification === "Any" ||
-          (role.qualification["Authorized"] &&
-            role.qualification["Authorized"].includes(
-              this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : ""
-            ));
-        if (!isAuthorized) {
-          return html``; // Skip rendering button if not authorized
-        }
+        if (!canActInRole(role, this.myKey)) return html``;
         return html`
           <sl-button
             size="small"
@@ -262,33 +259,12 @@ export class SelectStructuredTransaction extends LiveLitElement {
     const allRoles = t?.roles || [];
     let iAmListed = false;
     // check executor rules
-    //@ts-ignore
     if (t.executor_rules == "Any") {
       iAmListed = true;
-      //@ts-ignore
-    } else if (
-      (t.executor_rules as any)?.["AuthorizedExecutor"] ==
-      (this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : "")
-    ) {
+    } else if ((t.executor_rules as any)?.["AuthorizedExecutor"] == this.myKey) {
       iAmListed = true;
     }
-    if (!iAmListed) {
-      allRoles.forEach((role: any) => {
-        if (role.qualification == "KYC") {
-          // update in the future
-          iAmListed = false;
-        } else if (role.qualification === "Any") {
-          iAmListed = true;
-        } else if (
-          role.qualification["Authorized"].includes(
-            this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : ""
-          )
-        ) {
-          iAmListed = true;
-        }
-      });
-    }
-    return iAmListed;
+    return iAmListed || allRoles.some(role => canActInRole(role, this.myKey));
   };
 
   private isRelevantForMode = (agreement: SmartAgreement) => {
@@ -297,8 +273,7 @@ export class SelectStructuredTransaction extends LiveLitElement {
     if (this.mode === "execute") {
       return (
         (agreement.executor_rules as any) === "Any" ||
-        (agreement.executor_rules as any)["AuthorizedExecutor"] ==
-          (this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : "")
+        (agreement.executor_rules as any)["AuthorizedExecutor"] == this.myKey
       );
     }
 
@@ -311,13 +286,7 @@ export class SelectStructuredTransaction extends LiveLitElement {
         const roleId = (role.ct_role_id || role.id || "").toLowerCase();
         if (!relevantRoles.some(r => roleId.includes(r))) return false;
 
-        return (
-          role.qualification === "Any" ||
-          (role.qualification["Authorized"] &&
-            role.qualification["Authorized"].includes(
-              this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : ""
-            ))
-        );
+        return canActInRole(role, this.myKey);
       }) || false
     );
   };
@@ -373,17 +342,10 @@ export class SelectStructuredTransaction extends LiveLitElement {
         return !t.fulfilled;
       });
 
-    // Filter out template agreements and mark them as fulfilled
     const exampleAgreements = publicAgreements
-      .filter((agreement: SmartAgreement) =>
-        agreement.tags.some(tag => (tag as any).Public === "example")
-      )
+      .filter(isExampleAgreement)
       .map((agreement: SmartAgreement) => ({ ...agreement, fulfilled: true }));
-
-    // Keep only non-example agreements
-    publicAgreements = publicAgreements.filter(
-      (agreement: SmartAgreement) => !agreement.tags.some(tag => (tag as any).Public === "example")
-    );
+    publicAgreements = publicAgreements.filter(agreement => !isExampleAgreement(agreement));
 
     let newSortedAgreements = {
       system: systemAgreements,
@@ -468,6 +430,7 @@ export class SelectStructuredTransaction extends LiveLitElement {
                                     <td>
                                       <identicon-component
                                         pubkey=${agreement.id}
+                                        copies="id"
                                         size="20"
                                         avatarType="discs"
                                         shape="square"

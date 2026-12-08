@@ -9,6 +9,13 @@ export type ExecutorRules = { AuthorizedExecutor: AgentPubKeyB64 } | { Any: null
 
 export type TagFilter = { Public: string } | { System: string } | { Lane: string };
 
+// The zome sends the unit variant `Default` as the bare string "Default".
+export type PermissionSpace =
+  | "Default"
+  | { Default: null }
+  | { Global: Uint8Array | null }
+  | { Lane: Uint8Array | null };
+
 export type CreateAgreementParams = {
   title: string;
   code_template_id: string;
@@ -32,6 +39,7 @@ export type SmartAgreement = {
   executor_rules: ExecutorRules;
   published_at: number;
   tags: TagFilter[];
+  permissions: PermissionSpace;
 };
 
 export type InputRule = {

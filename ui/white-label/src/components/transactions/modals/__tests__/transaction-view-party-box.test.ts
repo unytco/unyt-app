@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { render } from "lit";
 
 /**
@@ -8,15 +8,22 @@ import { render } from "lit";
  * the count what those units are worth in the viewer's currency when a conversion sheet
  * prices them.
  *
- * The party box is rendered on its own, as the Bridges header is in
- * transactions-view.test.ts, so the assertion does not depend on the whole
+ * The first suites render the party box on its own, so their assertions do not depend on the
  * store-backed modal mounting.
  */
 
+// Inert tags: happy-dom has no 2D canvas for an identicon, and a contact label or the flow
+// tree reads names through the network manager.
+vi.mock("../../../identicon/identicon-component", () => ({}));
+vi.mock("../../../contacts/contact-label", () => ({}));
+vi.mock("../../shared/transaction-flow-tree", () => ({}));
+
 import { encodeHashToBase64 } from "@holochain/client";
 import "../transaction-view";
-import { getCopy } from "../../../../copy/copy";
+import { fillCopy, getCopy } from "../../../../copy/copy";
 import { connectionService } from "../../../../services/client/connection-service";
+import { transactionService } from "../../../../services/components/transaction-service";
+import { answering, callsTo } from "../../../../__test-utils__/zome-calls";
 import type { UnitDetail } from "../../../../types/lane";
 import { TransactionType, type Transaction, type Units } from "../../../../types/transactions";
 
@@ -123,7 +130,7 @@ function commitment(fee: Units, amount: Units = { "0": "-100" }): Transaction {
 function partyBoxesFor(viewer: string, tx: Transaction): HTMLElement {
   const el = document.createElement("transaction-view") as any;
   const container = document.createElement("div");
-  render(el._renderAgreementPartyBoxes(tx, viewer, UNITS), container);
+  render(el._renderPartyBoxes(tx, viewer, UNITS), container);
   return container;
 }
 
@@ -375,5 +382,302 @@ describe("Interaction Details of an agreement receipt", () => {
     expect(boxesSeenBy(PAYER_KEY)).toEqual([
       { role: "spender", lines: [{ amount: "-30 ZF", fee: null }] },
     ]);
+  });
+});
+
+const PAYEE_KEY = new Uint8Array(39).fill(3);
+const PAYER_KEY = new Uint8Array(39).fill(4);
+const STRANGER_KEY = new Uint8Array(39).fill(5);
+const payee = encodeHashToBase64(PAYEE_KEY);
+const payer = encodeHashToBase64(PAYER_KEY);
+const T0 = 1_700_000_000_000_000;
+const MINUTE = 60_000_000;
+const FLOW_LEDGER = { balance: {}, fees_owed: {} };
+
+/** A request and both ends it can reach: paid and collected, or rejected and reclaimed. Each
+ * stage is as `get_transaction` returns it, with the stages before it as its history. */
+function requestFlow() {
+  const proposal = {
+    id: "uhCkk_request",
+    tx_type: TransactionType.Proposal,
+    amount: { "0": "10" },
+    fee: {},
+    counterparty: [payer],
+    history: [],
+    timestamp: T0,
+    creator: payee,
+    details: {
+      Proposal: {
+        payload: { SimpleNote: "Order 1042" },
+        ledger: FLOW_LEDGER,
+        previous_proposal: null,
+        global_definition: "uhCkk_gd",
+        lane_definitions: [],
+      },
+    },
+  } as unknown as Transaction;
+  const commitment = {
+    ...proposal,
+    id: "uhCkk_payment",
+    tx_type: TransactionType.Commitment,
+    amount: { "0": "-10" },
+    fee: { "0": "1" },
+    counterparty: [payee],
+    history: [proposal],
+    timestamp: T0 + MINUTE,
+    creator: payer,
+    details: {
+      Commitment: {
+        proposal_hash: proposal.id,
+        payload: "None",
+        ledger: FLOW_LEDGER,
+        global_definition: "uhCkk_gd",
+        lane_definitions: [],
+      },
+    },
+  } as unknown as Transaction;
+  const accept = {
+    ...proposal,
+    id: "uhCkk_accept",
+    tx_type: TransactionType.Accept,
+    history: [{ ...commitment, history: [] }, proposal],
+    timestamp: T0 + 2 * MINUTE,
+    details: {
+      Accept: {
+        payload: "None",
+        ledger: FLOW_LEDGER,
+        global_definition: "uhCkk_gd",
+        lane_definitions: [],
+      },
+    },
+  } as unknown as Transaction;
+  const reject = {
+    ...commitment,
+    id: "uhCkk_reject",
+    tx_type: TransactionType.Reject,
+    amount: { "0": "10" },
+    fee: {},
+    history: [proposal],
+    details: {
+      Reject: { rejected_hash: { Proposal: proposal.id }, payload: "None", ledger: FLOW_LEDGER },
+    },
+  } as unknown as Transaction;
+  const reclaim = {
+    ...reject,
+    id: "uhCkk_reclaim",
+    tx_type: TransactionType.Reclaim,
+    history: [{ ...reject, history: [] }, proposal],
+    timestamp: T0 + 2 * MINUTE,
+    details: { Reclaim: { reject: {}, payload: "None", ledger: FLOW_LEDGER } },
+  } as unknown as Transaction;
+  return { proposal, commitment, accept, reject, reclaim };
+}
+
+const withoutHistory = (tx: Transaction) => ({ ...tx, history: [] }) as Transaction;
+
+function viewedBy(viewer: Uint8Array | null) {
+  connectionService.client = viewer ? ({ myPubKey: viewer } as any) : null;
+  connectionService.unytStore = {
+    globalUnits: { get: () => ({ status: "completed", value: UNITS }) },
+    history: { get: () => ({ status: "completed", value: [] }) },
+    lanes: { get: () => ({ status: "completed", value: [] }) },
+    latestConversionSheet: { get: () => ({ status: "completed", value: [] }) },
+    agentSettings: { get: () => ({ status: "completed", value: { referenceCurrency: "USD" } }) },
+  } as any;
+}
+
+function modal(tx: Transaction, status: unknown = "Completed", fromLink = true): HTMLElement {
+  const el = document.createElement("transaction-view") as any;
+  el.fromLink = fromLink;
+  el.transaction = tx;
+  el._isConnected = true;
+  el._interactionStatus = { id: tx.id, status, action_message: "", related_transaction: [] };
+  const container = document.createElement("div");
+  render(el.render(), container, { host: el });
+  return container;
+}
+
+function parties(container: HTMLElement) {
+  return Array.from(container.querySelectorAll<HTMLElement>(".tx-party-box")).map(box => ({
+    role: box.classList.contains("spender-box") ? "spender" : "receiver",
+    party: (box.querySelector(".tx-party-agent contact-label") as any)?.pubkey,
+    lines: amountLines(box),
+  }));
+}
+
+/** The not-a-party notice's lines, or none when the view does not open with it. */
+function firstLines(root: ParentNode): string[] {
+  const first = root.querySelector(".transaction-content")?.firstElementChild;
+  if (!first?.classList.contains("not-party-notice")) return [];
+  return [".not-party-title", ".not-party-state"].flatMap(line => {
+    const value = text(first.querySelector(line));
+    return value ? [value] : [];
+  });
+}
+
+describe("a transaction viewed by an agent who is not a party", () => {
+  afterEach(() => {
+    connectionService.client = null;
+  });
+
+  it.each([
+    ["an agent who is not a party", STRANGER_KEY],
+    ["a viewer the app cannot name yet", null],
+  ])("shows %s both parties with their amounts, and the memo", (_, viewer) => {
+    viewedBy(viewer);
+    const container = modal(requestFlow().commitment);
+
+    expect(parties(container)).toEqual([
+      { role: "spender", party: payer, lines: [{ amount: "-10 ZF", fee: charged("1 ZF") }] },
+      { role: "receiver", party: payee, lines: [{ amount: "10 ZF", fee: null }] },
+    ]);
+    expect(text(container.querySelector(".tx-note-value"))).toBe('"Order 1042"');
+  });
+
+  it("shows each party of a trade its own side", () => {
+    viewedBy(STRANGER_KEY);
+    const trade = { ...requestFlow().commitment, amount: { "0": "-100", "1": "50" } };
+
+    const cards = Array.from(modal(trade).querySelectorAll<HTMLElement>(".trade-card-wrapper"));
+
+    expect(
+      cards.map(card => ({
+        party: (card.querySelector(".trade-card-agent contact-label") as any)?.pubkey,
+        sends: amountLines(card.querySelector(".spender-section")!).map(line => line.amount),
+        receives: amountLines(card.querySelector(".receiver-section")!).map(line => line.amount),
+      }))
+    ).toEqual([
+      { party: payer, sends: ["-100 ZF"], receives: ["50 HF"] },
+      { party: payee, sends: ["-50 HF"], receives: ["100 ZF"] },
+    ]);
+  });
+
+  it("states each stage's amounts as the agent who made it did", () => {
+    viewedBy(STRANGER_KEY);
+    const trade = { ...requestFlow().commitment, amount: { "0": "-100", "1": "50" } };
+
+    const row = modal(trade).querySelector(".history-item .history-item-amount")!;
+
+    expect(Array.from(row.querySelectorAll(".amount-entry"), text)).toEqual(["- 100 ZF", "50 HF"]);
+  });
+
+  it("reads first that the viewer is not a party, then that the transaction is complete", () => {
+    viewedBy(STRANGER_KEY);
+
+    expect(firstLines(modal(requestFlow().accept))).toEqual([
+      getCopy("not-a-party"),
+      getCopy("completed"),
+    ]);
+  });
+
+  it("names a reclaim as one, which the party it cancelled reads as cancelled", () => {
+    viewedBy(STRANGER_KEY);
+
+    const container = modal(requestFlow().reclaim);
+
+    expect(text(container.querySelector(".status-text"))).toBe(getCopy("reclaimed"));
+    expect(firstLines(container)).toEqual([getCopy("not-a-party"), getCopy("reclaimed")]);
+    expect(text(container.querySelector(".history-item .badge-label"))).toBe(getCopy("reclaim"));
+  });
+
+  it("puts nothing above the view for a party", () => {
+    viewedBy(PAYER_KEY);
+
+    expect(firstLines(modal(requestFlow().commitment))).toEqual([]);
+  });
+
+  it("puts nothing above a view the app's own lists open, as an invoice's payer is in none of its fields", () => {
+    viewedBy(STRANGER_KEY);
+    const container = modal(requestFlow().commitment, { OutstandingActionBy: [payee] }, false);
+
+    expect(firstLines(container)).toEqual([]);
+    expect(parties(container).map(box => box.party)).toEqual([]);
+  });
+});
+
+describe("a view a link opens", () => {
+  let zome: Mock;
+
+  beforeEach(() => {
+    transactionService.clearCache();
+    zome = vi.fn(answering({ check_validation_receipts: [] }));
+    vi.spyOn(connectionService, "enqueueZomeCall").mockImplementation(zome as any);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    connectionService.client = null;
+  });
+
+  function statusOfTheRequest(status: unknown, related: Transaction[]) {
+    const { proposal } = requestFlow();
+    zome.mockImplementation(
+      answering({
+        check_validation_receipts: [],
+        get_status: (id: string) => {
+          if (id !== proposal.id) throw new Error(`asked the status of ${id}`);
+          return { status, action_message: "", related_transaction: related.map(withoutHistory) };
+        },
+      })
+    );
+  }
+
+  async function opened(tx: Transaction): Promise<any> {
+    const el = document.createElement("transaction-view") as any;
+    el.fromLink = true;
+    el.transaction = tx;
+    el.isOpen = true;
+    document.body.appendChild(el);
+    await vi.waitFor(() => expect(el._interactionStatus).not.toBeNull());
+    await el.updateComplete;
+    return el;
+  }
+
+  const stagesShown = (el: any): string[] =>
+    Array.from(el.shadowRoot.querySelectorAll(".history-item identicon-component")).map(
+      (icon: any) => icon.pubkey
+    );
+
+  for (const [viewer, key] of [
+    ["an agent who is not a party", STRANGER_KEY],
+    ["the payer, whose own view stops at the payment", PAYER_KEY],
+  ] as const) {
+    for (const name of ["proposal", "commitment", "accept"] as const) {
+      it(`shows ${viewer} every stage from the ID of the ${name}`, async () => {
+        viewedBy(key);
+        const flow = requestFlow();
+        statusOfTheRequest("Completed", [flow.commitment, flow.accept]);
+
+        const el = await opened(flow[name]);
+
+        expect(callsTo(zome, "get_status").map(call => call.payload)).toEqual([flow.proposal.id]);
+        expect(stagesShown(el)).toEqual([flow.accept.id, flow.commitment.id, flow.proposal.id]);
+      });
+    }
+  }
+
+  it("names the stage an outstanding transaction waits at", async () => {
+    viewedBy(STRANGER_KEY);
+    const flow = requestFlow();
+    statusOfTheRequest({ OutstandingActionBy: [payee] }, [flow.commitment]);
+
+    const el = await opened(flow.commitment);
+
+    expect(firstLines(el.shadowRoot)).toEqual([
+      getCopy("not-a-party"),
+      fillCopy("waiting-at-stage", { stage: getCopy("agree") }),
+    ]);
+    expect(text(el.shadowRoot.querySelector(".status-text"))).toBe(getCopy("pending"));
+  });
+
+  it("says a rejected transaction was rejected, from the ID of the rejection", async () => {
+    viewedBy(STRANGER_KEY);
+    const flow = requestFlow();
+    statusOfTheRequest("Completed", [flow.reject]);
+
+    const el = await opened(flow.reject);
+
+    expect(firstLines(el.shadowRoot)).toEqual([getCopy("not-a-party"), getCopy("rejected")]);
+    expect(stagesShown(el)).toEqual([flow.reject.id, flow.proposal.id]);
   });
 });

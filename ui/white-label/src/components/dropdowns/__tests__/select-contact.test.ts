@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import type { Contact } from "../../../types/contacts";
 
 /**
@@ -53,6 +53,11 @@ const {
       return true;
     }),
   };
+});
+
+vi.mock("@holochain/client", async importOriginal => {
+  const client = await importOriginal<typeof import("@holochain/client")>();
+  return { ...client, decodeHashFromBase64: vi.fn(client.decodeHashFromBase64) };
 });
 
 // The value network the app is in. `HeldContactsScope` reads it to decide whether a list the
@@ -449,6 +454,43 @@ describe("select-contact manual pubkey entry (component)", () => {
     ]);
     // Nor may it claim the agent was found.
     expect(el.shadowRoot.querySelector(".status-icon.valid")).toBeNull();
+  });
+
+  it("logs a check that did not complete without the agent key", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    agentDataPresentMock.mockResolvedValue(new Error(`No answer about ${STRANGER_B64}`));
+    const el = await mount({ infrastructure: "holochain" });
+
+    typeIntoTrigger(el, STRANGER_B64);
+    await settle(el);
+
+    expect(warn).toHaveBeenCalledWith("An agent presence check did not complete:", "Error");
+    expect(warn.mock.calls.flat().filter(arg => String(arg).includes(STRANGER_B64))).toEqual([]);
+  });
+
+  it("logs a key that does not decode without the key", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { decodeHashFromBase64: decode } =
+      await vi.importActual<typeof import("@holochain/client")>("@holochain/client");
+    onTestFinished(() => {
+      vi.mocked(decodeHashFromBase64).mockImplementation(decode);
+      error.mockRestore();
+    });
+    vi.mocked(decodeHashFromBase64).mockImplementation(hash => {
+      if (hash === STRANGER_B64) throw new TypeError("malformed base64.");
+      return decode(hash);
+    });
+    const el = await mount({ infrastructure: "holochain" });
+
+    typeIntoTrigger(el, STRANGER_B64);
+    await settle(el);
+
+    expect(error).toHaveBeenCalledWith(
+      "An agent key passed the shape test but did not decode:",
+      expect.any(TypeError)
+    );
+    expect(error.mock.calls.flat().filter(arg => String(arg).includes(STRANGER_B64))).toEqual([]);
   });
 
   it("a lookup that throws is also a check that did not complete", async () => {

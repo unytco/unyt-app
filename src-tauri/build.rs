@@ -78,6 +78,8 @@ fn main() {
         "abandon_account_restore",
         "join_fresh_after_restore",
         "quit_app",
+        "take_open_links",
+        "restart_app",
         "install_update",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

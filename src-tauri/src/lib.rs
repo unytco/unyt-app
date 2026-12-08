@@ -4,11 +4,13 @@ mod agent_key_backup;
 mod app_config;
 mod arc_factor;
 mod command_error;
+mod deep_link;
 mod joining;
 mod keystore_restore;
 mod launch_values;
 mod navigation;
 mod runtime;
+mod single_instance;
 #[cfg(desktop)]
 mod updater;
 mod utils;
@@ -19,14 +21,12 @@ mod consts {
 }
 
 pub use app_config::{get_version, AppConfig};
-use consts::DEEP_LINK_SCHEME;
 pub use consts::{APP_ID_PREFIX, IDENTIFIER_DIR};
 
 use crate::runtime::status::{EnvRuntimeStatus, EnvStatusManager};
 
 use std::sync::Arc;
-use tauri::{Emitter, Listener, Manager};
-use tauri_plugin_deep_link::DeepLinkExt;
+use tauri::{Listener, Manager};
 use tracing::{error, info};
 
 #[cfg(not(mobile))]
@@ -37,7 +37,9 @@ pub fn run() {
     tracing::debug!(target: "unyt", "Starting Tauri application");
     tracing::debug!(target: "unyt", "Building Tauri application with plugins");
 
-    let mut builder = tauri::Builder::default().invoke_handler(tauri::generate_handler![
+    let mut builder =
+        single_instance::first_plugins(tauri::Builder::default(), single_instance::check());
+    builder = builder.invoke_handler(tauri::generate_handler![
         runtime::events::get_runtime_status,
         runtime::boot::progenitor::is_authorized_progenitor,
         utils::tauri::open_network,
@@ -68,19 +70,18 @@ pub fn run() {
         account_restore::abandon_account_restore,
         account_restore::join_fresh_after_restore,
         agent_key_backup::quit_app,
+        deep_link::take_open_links,
+        deep_link::restart_app,
         #[cfg(desktop)]
         updater::install_update,
     ]);
+    // Every restart, the updater's included, starts the new process with this `Env`'s arguments.
+    builder = builder.manage(deep_link::without_link_args(tauri::Env::default()));
 
     tracing::debug!(target: "unyt", "Added logging plugin and runtime commands");
 
-    builder = builder
-        .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_notification::init());
-    tracing::debug!(target: "unyt", "Added deep-link and notification plugins");
-
-    builder = builder.plugin(tauri_plugin_process::init());
-    tracing::debug!(target: "unyt", "Added process plugin");
+    builder = builder.plugin(tauri_plugin_notification::init());
+    tracing::debug!(target: "unyt", "Added notification plugin");
 
     builder = builder
         .plugin(tauri_plugin_dialog::init())
@@ -190,54 +191,6 @@ pub fn run() {
                 .plugin(tauri_plugin_safe_area_insets_css::init())?;
             tracing::debug!(target: "unyt", "Added safe area insets CSS plugin");
         }
-
-        #[cfg(not(mobile))]
-        {
-            tracing::debug!(target: "unyt", "Desktop platform detected, adding desktop-specific plugins");
-
-            let agent_id = std::env::var("AGENT_ID").unwrap_or_else(|_| "".into());
-            if agent_id.is_empty() {
-                app.handle()
-                    .plugin(tauri_plugin_single_instance::init(move |app, argv, _cwd| {
-                        info!("Second instance detected, focusing the app");
-                        utils::tauri::focus_front_window(app);
-
-                        // On Linux/Windows, deep link URLs arrive as argv when a second
-                        // instance is launched. Forward them through the same event channel
-                        // so the frontend deep-link service handles them uniformly.
-                        let scheme_prefix = format!("{DEEP_LINK_SCHEME}://");
-                        for arg in argv.iter() {
-                            if arg.starts_with(&scheme_prefix) {
-                                tracing::info!(target: "unyt", "Deep link received via single-instance argv: {}", arg);
-                                let _ = app.emit("unyt://deep-link", arg.clone());
-                            }
-                        }
-                    }))?;
-            } else {
-                tracing::debug!(target: "unyt", "AGENT_ID set, skipping single_instance plugin to allow multiple instances");
-            }
-        }
-
-        // On Linux and Windows this registers the scheme for the running binary, so it works
-        // where no installer has run. macOS takes the scheme from the app bundle instead.
-        #[cfg(desktop)]
-        {
-            if let Err(e) = app.deep_link().register(DEEP_LINK_SCHEME) {
-                tracing::warn!(target: "unyt", "Failed to register {DEEP_LINK_SCHEME}:// scheme: {}", e);
-            } else {
-                tracing::debug!(target: "unyt", "Registered {DEEP_LINK_SCHEME}:// scheme handler");
-            }
-        }
-
-        let handle_for_links = handle.clone();
-        app.deep_link().on_open_url(move |event| {
-            for url in event.urls() {
-                let url_str = url.to_string();
-                tracing::info!(target: "unyt", "Deep link received: {}", url_str);
-                utils::tauri::focus_front_window(&handle_for_links);
-                let _ = handle_for_links.emit("unyt://deep-link", url_str);
-            }
-        });
 
         // Drive app setup off the `LairReady` runtime status rather than the
         // plugin's raw `holochain://ready` event. `unlock_lair` boots the

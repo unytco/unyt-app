@@ -1,3 +1,6 @@
 disallowed-methods = [
   { path = "hdi::chain::must_get_agent_activity", reason = "to judge an action, walk its author's chain through `rave_engine::helper_fn::walk_authors_chain`, which refuses what follows a `CloseChain`; to only read a chain, walk it through `rave_engine::helper_fn::read_chain`" },
+  { path = "tauri::AppHandle::restart", reason = "on the event loop's thread it skips the exit event that releases the single-instance lock: restart through `deep_link::restart`" },
+  { path = "tauri::AppHandle::request_restart", reason = "restart through `deep_link::restart`, so every restart takes one path" },
+  { path = "tauri::process::restart", reason = "it skips the app's cleanup and the single-instance lock release: restart through `deep_link::restart`" },
 ]

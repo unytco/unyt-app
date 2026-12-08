@@ -1,14 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { render } from "lit";
 
 /**
  * The Bridges control (Transfer In / Transfer Out) is chain-mutating, so it
  * must obey the post-migration browse-only lock EXACTLY like the Pay/Request/
  * Trade transaction actions: the dropdown trigger stays openable (never
- * greyed-out disabled), and every transfer opener bails through `guardAction()`
- * (which toasts the read-only notice) — the same enforcement the app-element
- * `@open-transfer-*` events and the deep-link `unyt-open-transfer` opener flow
- * through. These tests drive the lock via the mocked service.
+ * greyed-out disabled), and every transfer opener bails through `guardAction()`,
+ * which toasts the read-only notice. The app-element `@open-transfer-*` events
+ * and a link's `openLink` go through the same guard.
  */
 
 const { guardActionMock, lockedRef } = vi.hoisted(() => ({
@@ -26,6 +25,8 @@ vi.mock("../../../services/migration-mode-service", () => ({
 }));
 
 import "../transactions-view";
+import { agentSettingsDB } from "../../../services/db/agent-settings-db";
+import { deepLinkService } from "../../../services/deep-link-service";
 
 function bridgeTriggers(container: HTMLElement): Element[] {
   return Array.from(container.querySelectorAll(".bridges-dropdown sl-button[slot='trigger']"));
@@ -175,22 +176,6 @@ describe("transactions-view — Bridges honors the migration browse-only lock", 
     expect(el._prepopulatedTransferOutData.amount).toBe("0");
   });
 
-  // F1: the deep-link opener (`unyt-open-transfer`) of transfer-credits must
-  // guard at the opener, not rely only on an upstream deep-link-service guard.
-  it("guards the deep-link transfer opener — locked blocks transfer-credits, unlocked opens", () => {
-    const el = document.createElement("transactions-view") as any;
-    const openEvent = () => new CustomEvent("unyt-open-transfer", { detail: { mode: "pay" } });
-
-    guardActionMock.mockReturnValue(true);
-    el._handleOpenTransfer(openEvent());
-    expect(el._showTransferCredits).toBe(false);
-
-    guardActionMock.mockReturnValue(false);
-    el._handleOpenTransfer(openEvent());
-    expect(el._showTransferCredits).toBe(true);
-    expect(el._transferCreditsMode).toBe("pay");
-  });
-
   // F3 (render-site arg): the `@withdrawal-transfer-out` binding must hand the
   // guarded opener `e.detail._withdrawalRequestData`, not `e.detail` — a wrong
   // arg would prefill the transfer-out from the wrong shape. We invoke the
@@ -248,5 +233,157 @@ describe("transactions-view: the swap is offered only where it resolves to units
     expect(swapButton({ reserver: "uhCAk_reserver", units })?.textContent).toContain(
       "Swap HF to HOT"
     );
+  });
+});
+
+describe("transactions-view as the host of a link's form", () => {
+  const PAY = { to: "uhCAk_payee", rows: [] };
+  const TRADE = { give: [], get: [] };
+  const AGREEMENT = { agreement: {}, role: {}, rows: [], inputs: new Map() };
+  const LINKED = { id: "uhCkk_linked" };
+  const LINK_STATE = [
+    "_transferCreditsMode",
+    "_payRequestPrefill",
+    "_showTransferCredits",
+    "_tradePrefill",
+    "_showProposeTransfer",
+    "_agreementPrefill",
+    "_showActOnAgreement",
+    "_currentInteraction",
+    "_showTransactionDialog",
+    "_linkTransaction",
+  ];
+  const linkState = (el: any) => Object.fromEntries(LINK_STATE.map(name => [name, el[name]]));
+
+  beforeEach(() => {
+    guardActionMock.mockReset().mockReturnValue(false);
+  });
+
+  it.each([
+    "_showTransferCredits",
+    "_showProposeTransfer",
+    "_showActOnAgreement",
+    "_showAgreementActions",
+    "_showSwapModal",
+    "_showTransferOutModal",
+    "_showTransferInModal",
+    "_showStructuredDialog",
+    "_showRideshareModal",
+  ])("changes nothing while %s holds a form open", open => {
+    const el = document.createElement("transactions-view") as any;
+    el[open] = true;
+    el._transferCreditsMode = "request";
+    const before = linkState(el);
+
+    for (const link of [
+      { form: "pay", prefill: PAY },
+      { form: "trade", prefill: TRADE },
+      { form: "agreement", prefill: AGREEMENT },
+      { form: "view", transaction: LINKED },
+    ]) {
+      expect(el.formOpen()).toBe(true);
+      expect(el.openLink(link)).toBe("form-open");
+      expect(linkState(el)).toEqual(before);
+    }
+  });
+
+  it.each(["pay", "request"])("opens %s with its mode and prefill", form => {
+    const el = document.createElement("transactions-view") as any;
+
+    expect(el.formOpen()).toBe(false);
+    expect(el.openLink({ form, prefill: PAY })).toBe("opened");
+    expect(el._transferCreditsMode).toBe(form);
+    expect(el._payRequestPrefill).toBe(PAY);
+    expect(el._showTransferCredits).toBe(true);
+    expect(el.formOpen()).toBe(true);
+  });
+
+  it("opens a trade with no current interaction, so it proposes anew", () => {
+    const el = document.createElement("transactions-view") as any;
+    el._currentInteraction = { id: "uhCkk_shown" };
+    el._showTransactionDialog = true;
+
+    expect(el.openLink({ form: "trade", prefill: TRADE })).toBe("opened");
+    expect(el._currentInteraction).toBeNull();
+    expect(el._showTransactionDialog).toBe(false);
+    expect(el._tradePrefill).toBe(TRADE);
+    expect(el._showProposeTransfer).toBe(true);
+  });
+
+  it("opens the agreement form with its prefill", () => {
+    const el = document.createElement("transactions-view") as any;
+
+    expect(el.openLink({ form: "agreement", prefill: AGREEMENT })).toBe("opened");
+    expect(el._agreementPrefill).toBe(AGREEMENT);
+    expect(el._showActOnAgreement).toBe(true);
+  });
+
+  it("shows a linked transaction as one a link opened", () => {
+    const el = document.createElement("transactions-view") as any;
+
+    expect(el.openLink({ form: "view", transaction: LINKED })).toBe("opened");
+    expect(el._currentInteraction).toBe(LINKED);
+    expect(el._linkTransaction).toBe(LINKED);
+    expect(el._showTransactionDialog).toBe(true);
+    expect(el.formOpen()).toBe(false);
+  });
+
+  it("lets migration mode stop a form, and still shows a transaction", () => {
+    const el = document.createElement("transactions-view") as any;
+    guardActionMock.mockReturnValue(true);
+
+    expect(el.openLink({ form: "pay", prefill: PAY })).toBe("refused");
+    expect(el._showTransferCredits).toBe(false);
+    expect(el._payRequestPrefill).toBeNull();
+
+    expect(el.openLink({ form: "view", transaction: LINKED })).toBe("opened");
+    expect(el._showTransactionDialog).toBe(true);
+  });
+
+  it("shows a link only while the form or the transaction it opened shows", () => {
+    const el = document.createElement("transactions-view") as any;
+    el.openLink({ form: "pay", prefill: PAY });
+    expect(el.showsLink()).toBe(true);
+    el._handleDialogClose();
+    el._showTransferCredits = true;
+    expect(el.showsLink()).toBe(false);
+
+    el._showTransferCredits = false;
+    el.openLink({ form: "view", transaction: LINKED });
+    expect(el.showsLink()).toBe(true);
+    el._currentInteraction = { id: "uhCkk_other" };
+    expect(el.showsLink()).toBe(false);
+  });
+
+  it("drops each prefill when its form closes, so the next open starts empty", () => {
+    const el = document.createElement("transactions-view") as any;
+    el.openLink({ form: "pay", prefill: PAY });
+    el._handleDialogClose();
+    el.openLink({ form: "trade", prefill: TRADE });
+    el._handleDialogClose();
+    el.openLink({ form: "agreement", prefill: AGREEMENT });
+    el._handleDialogClose();
+
+    expect(el._payRequestPrefill).toBeNull();
+    expect(el._tradePrefill).toBeNull();
+    expect(el._agreementPrefill).toBeNull();
+    expect(el.formOpen()).toBe(false);
+  });
+
+  it("is the host before its settings load, so a view gone by then is never the host", () => {
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    vi.spyOn(agentSettingsDB, "getSettings").mockReturnValue(new Promise(() => {}));
+    const attach = vi.spyOn(deepLinkService, "attach");
+    const detach = vi.spyOn(deepLinkService, "detach");
+    const el = document.createElement("transactions-view") as any;
+
+    el.connectedCallback();
+    el.disconnectedCallback();
+
+    expect(attach).toHaveBeenCalledWith(el);
+    expect(detach).toHaveBeenCalledWith(el);
+    expect(attach.mock.invocationCallOrder[0]).toBeLessThan(detach.mock.invocationCallOrder[0]!);
   });
 });

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 /**
  * Component tests for the <transfer-credits> pay/request modal (happy-dom).
  * The real Lit component is mounted (children like <multi-amount-unit-input>
- * render for real) and driven through validateForm/handleSubmit/preload.
+ * render for real) and driven through validateForm/handleSubmit/prefill.
  * TransactionService, connectionService and the watched-transactions DB are
  * mocked; pubkeys are real 39-byte agent hashes so validatePubkey and the
  * self-send comparison run the production code paths.
@@ -130,6 +130,14 @@ const HOT_UNIT: UnitDetail = {
   unit_color: "#000000",
 };
 
+const ZF_UNIT: UnitDetail = {
+  ...HOT_UNIT,
+  index: 0,
+  unit_type: { MonetaryUnit: { precision: 6 } } as UnitDetail["unit_type"],
+  unit_symbol: "ZF",
+  unit_name: "Fuel",
+};
+
 async function mount(opts: { mode?: "pay" | "request"; open?: boolean } = {}): Promise<any> {
   const el: any = document.createElement("transfer-credits");
   el.client = connState.client;
@@ -224,17 +232,20 @@ describe("transfer-credits validateForm (component)", () => {
     expect(el.isSubmitting).toBe(false);
   });
 
-  it("garbage amount sets the valid-amounts toast and never calls the service", async () => {
-    const el = await mount();
-    el.transfers = [{ amount: "abc", unit: HOT_UNIT, type: "debit" }];
-    el.counterparty = CP_PUBKEY_B64;
-    await submit(el);
-    expect(el.toastMessage).toEqual([
-      getCopy("please-enter-valid-amounts"),
-      getCopy("please-enter-valid-amounts"),
-    ]);
-    expect(createCommitmentMock).not.toHaveBeenCalled();
-  });
+  it.each(["abc", "1e3"])(
+    "amount %s sets the valid-amounts toast and never calls the service",
+    async amount => {
+      const el = await mount();
+      el.transfers = [{ amount, unit: HOT_UNIT, type: "debit" }];
+      el.counterparty = CP_PUBKEY_B64;
+      await submit(el);
+      expect(el.toastMessage).toEqual([
+        getCopy("please-enter-valid-amounts"),
+        getCopy("please-enter-valid-amounts"),
+      ]);
+      expect(createCommitmentMock).not.toHaveBeenCalled();
+    }
+  );
 
   it("zero and negative amounts set the must-be-positive toast", async () => {
     const el = await mount();
@@ -406,31 +417,53 @@ describe("transfer-credits happy paths (component)", () => {
   });
 });
 
+async function settle(el: any) {
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+  else await new Promise(resolve => setTimeout(resolve, 0));
+  await el.updateComplete;
+}
+
+async function pressEnterIn(
+  el: any,
+  host: Element,
+  tag: string,
+  init: KeyboardEventInit = {}
+): Promise<KeyboardEvent> {
+  const field = document.createElement(tag);
+  (host.shadowRoot ?? host.attachShadow({ mode: "open" })).appendChild(field);
+  return pressEnterOn(el, field, init);
+}
+
+/** happy-dom does not retarget, so this sets e.target to what a browser shows a listener on
+ * window: the outermost shadow host, here the modal. */
+async function pressEnterOn(
+  el: any,
+  field: Element,
+  init: KeyboardEventInit = {}
+): Promise<KeyboardEvent> {
+  const enter = new KeyboardEvent("keydown", {
+    key: "Enter",
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+    ...init,
+  });
+  Object.defineProperty(enter, "target", { get: () => el });
+  field.dispatchEvent(enter);
+  await settle(el);
+  return enter;
+}
+
+const amountInput = (el: any) => el.shadowRoot.querySelector("multi-amount-unit-input");
+const payButton = (el: any) => el.shadowRoot.querySelector("sl-button[variant='primary']");
+
+function holdLookups(): Array<(present: boolean) => void> {
+  const answers: Array<(present: boolean) => void> = [];
+  agentDataPresentMock.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+  return answers;
+}
+
 describe("transfer-credits Enter (component)", () => {
-  async function pressEnterIn(el: any, host: Element, tag: string): Promise<KeyboardEvent> {
-    const field = document.createElement(tag);
-    (host.shadowRoot ?? host.attachShadow({ mode: "open" })).appendChild(field);
-    return pressEnterOn(el, field);
-  }
-
-  /** happy-dom does not retarget, so this sets e.target to what a browser shows a listener on
-   * window: the outermost shadow host, here the modal. */
-  async function pressEnterOn(el: any, field: Element): Promise<KeyboardEvent> {
-    const enter = new KeyboardEvent("keydown", {
-      key: "Enter",
-      bubbles: true,
-      composed: true,
-      cancelable: true,
-    });
-    Object.defineProperty(enter, "target", { get: () => el });
-    field.dispatchEvent(enter);
-    await new Promise(resolve => setTimeout(resolve, 0));
-    await el.updateComplete;
-    return enter;
-  }
-
-  const amountInput = (el: any) => el.shadowRoot.querySelector("multi-amount-unit-input");
-
   it("in the note field sends nothing", async () => {
     const el = await mount();
     await fillValidForm(el);
@@ -451,7 +484,7 @@ describe("transfer-credits Enter (component)", () => {
 
   it("on another button leaves Enter to that button and sends nothing", async () => {
     // A second unit, so Add Another Debit renders and is the other button.
-    connState.units = [HOT_UNIT, { ...HOT_UNIT, index: 0, unit_symbol: "ZF", unit_name: "Fuel" }];
+    connState.units = [HOT_UNIT, ZF_UNIT];
     const el = await mount();
     await fillValidForm(el);
     const addAnother = amountInput(el).shadowRoot.querySelector("sl-button.add-button");
@@ -963,90 +996,22 @@ describe("transfer-credits timeout verification (component, fake timers)", () =>
 });
 
 describe("transfer-credits recipient (component)", () => {
-  it("preload prefills mode/counterparty/note/transfers, survives the next open, and the open after that resets", async () => {
+  async function openWithLinkedRecipient(): Promise<any> {
     const el = await mount({ open: false });
-
-    el.preload({
-      mode: "request",
-      to: CP_PUBKEY_B64,
-      note: "deep link",
-      transfers: [
-        { amount: "7", unit: "hot" }, // matched case-insensitively against globalUnits
-        { amount: "3", unit: "XYZ" }, // unresolvable symbol → amount kept, unit null
-      ],
-    });
-
-    el.isOpen = true; // _skipNextReset eats the usual open-reset
-    await el.updateComplete;
-
-    expect(el.transactionMode).toBe("request");
-    expect(el.counterparty).toBe(CP_PUBKEY_B64);
-    expect(el.note).toBe("deep link");
-    expect(el.transfers).toEqual([
-      { amount: "7", unit: HOT_UNIT, type: "credit" },
-      { amount: "3", unit: null, type: "credit" },
-    ]);
-    expect(el.toastMessage).toBeNull();
-
-    // The flag is one-shot: the next open-transition resets the form again.
-    el.isOpen = false;
-    await el.updateComplete;
+    el.prefill = { to: CP_PUBKEY_B64, rows: [] };
     el.isOpen = true;
-    await el.updateComplete;
-    expect(el.counterparty).toBe("");
-    expect(el.note).toBe("");
-    expect(el.transfers).toEqual([{ amount: "", unit: null, type: "credit" }]);
-  });
-
-  function holdLookups(): Array<(present: boolean) => void> {
-    const answers: Array<(present: boolean) => void> = [];
-    agentDataPresentMock.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
-    return answers;
+    await settle(el);
+    return el;
   }
-
-  async function settle(el: any) {
-    await new Promise(resolve => setTimeout(resolve, 0));
-    await el.updateComplete;
-  }
-
-  const payButton = (el: any) => el.shadowRoot.querySelector("sl-button[variant='primary']");
 
   async function pressEnter(el: any) {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     await settle(el);
   }
 
-  it("a linked recipient the network does not hold is never shown as found or paid", async () => {
-    const answers = holdLookups();
-    const el = await mount();
-
-    el.preload({ mode: "pay", to: CP_PUBKEY_B64, transfers: [{ amount: "5", unit: "HOT" }] });
-    await settle(el);
-
-    expect(agentDataPresentMock).toHaveBeenCalledWith(decodeHashFromBase64(CP_PUBKEY_B64));
-    expect(el.counterpartyFound).toBe(false);
-    expect(payButton(el).hasAttribute("disabled")).toBe(true);
-    await pressEnter(el);
-
-    answers[0]!(false);
-    await settle(el);
-
-    expect(el.counterparty).toBe(CP_PUBKEY_B64);
-    expect(el.counterpartyFound).toBe(false);
-    expect(payButton(el).hasAttribute("disabled")).toBe(true);
-    const picker = el.shadowRoot.querySelector("select-contact");
-    expect(picker.shadowRoot.textContent).toContain(getCopy("agent-not-found-on-network"));
-    await pressEnter(el);
-
-    expect(createCommitmentMock).not.toHaveBeenCalled();
-  });
-
   it("a linked recipient the network holds is found once it has been looked up", async () => {
     const answers = holdLookups();
-    const el = await mount();
-
-    el.preload({ mode: "pay", to: CP_PUBKEY_B64 });
-    await settle(el);
+    const el = await openWithLinkedRecipient();
     expect(el.counterpartyFound).toBe(false);
 
     answers[0]!(true);
@@ -1059,10 +1024,7 @@ describe("transfer-credits recipient (component)", () => {
   it("a linked recipient the network does not hold stays not found once saved as a contact", async () => {
     agentDataPresentMock.mockResolvedValue(false);
     vi.mocked(contactsDB.addContact).mockResolvedValueOnce(true);
-    const el = await mount();
-
-    el.preload({ mode: "pay", to: CP_PUBKEY_B64, transfers: [{ amount: "5", unit: "HOT" }] });
-    await settle(el);
+    const el = await openWithLinkedRecipient();
     expect(el.counterpartyFound).toBe(false);
 
     const picker = el.shadowRoot.querySelector("select-contact");
@@ -1145,9 +1107,7 @@ describe("transfer-credits recipient (component)", () => {
 
   it("saving the recipient being looked up keeps it not found until the lookup answers", async () => {
     const answers = holdLookups();
-    const el = await mount();
-    el.preload({ mode: "pay", to: CP_PUBKEY_B64 });
-    await settle(el);
+    const el = await openWithLinkedRecipient();
 
     document.dispatchEvent(
       new CustomEvent("contact-saved", { detail: { pubkey: CP_PUBKEY_B64, name: "Carol" } })
@@ -1188,11 +1148,9 @@ describe("transfer-credits recipient (component)", () => {
 
   it("a linked recipient's answer says nothing about a recipient chosen while it ran", async () => {
     const answers = holdLookups();
-    const el = await mount();
+    const el = await openWithLinkedRecipient();
     const chosen = encodeHashToBase64(new Uint8Array([0x84, 0x20, 0x24, ...Array(36).fill(11)]));
 
-    el.preload({ mode: "pay", to: CP_PUBKEY_B64 });
-    await settle(el);
     const picker = el.shadowRoot.querySelector("select-contact");
     const input = picker.shadowRoot.querySelector('sl-input[slot="trigger"]');
     input.value = chosen;
@@ -1206,5 +1164,215 @@ describe("transfer-credits recipient (component)", () => {
 
     expect(el.counterparty).toBe(chosen);
     expect(el.counterpartyFound).toBe(false);
+  });
+});
+
+describe("transfer-credits filled from a link (component, fake timers)", () => {
+  const LINK = {
+    to: CP_PUBKEY_B64,
+    rows: [{ amount: "12.50", unit: HOT_UNIT }],
+    memo: "Order 1042",
+  };
+
+  let focusSpy: { mockRestore: () => void };
+
+  beforeEach(() => {
+    connState.units = [HOT_UNIT, ZF_UNIT];
+    focusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    focusSpy.mockRestore();
+  });
+
+  async function openFromLink(prefill: object, mode: "pay" | "request" = "pay"): Promise<any> {
+    const el = await mount({ mode, open: false });
+    el.prefill = prefill;
+    el.isOpen = true;
+    await settle(el);
+    return el;
+  }
+
+  const keyLine = (el: any) => el.shadowRoot.querySelector("link-agent-key");
+  const notice = (el: any) => el.shadowRoot.querySelector(".link-form-notice");
+
+  it("opens filled in, with the notice and the recipient's key in full", async () => {
+    const el = await openFromLink(LINK);
+
+    expect(el.transfers).toEqual([{ amount: "12.50", unit: HOT_UNIT, type: "debit" }]);
+    expect(el.counterparty).toBe(CP_PUBKEY_B64);
+    expect(el.note).toBe("Order 1042");
+    expect(notice(el).textContent).toContain(getCopy("link-form-notice"));
+    expect(amountInput(el).fromLink).toBe(true);
+    expect(keyLine(el).agentKey).toBe(CP_PUBKEY_B64);
+    await settle(keyLine(el));
+    expect(keyLine(el).shadowRoot.textContent).toContain(getCopy("not-in-your-contacts"));
+  });
+
+  it("leaves the contact, every amount row and the memo for the person to change", async () => {
+    const el = await openFromLink(LINK);
+    const rows = amountInput(el);
+
+    const amount = rows.shadowRoot.querySelector("sl-input");
+    expect(amount.hasAttribute("disabled")).toBe(false);
+    amount.value = "13";
+    amount.dispatchEvent(new CustomEvent("sl-input"));
+    await settle(el);
+    expect(el.transfers[0]).toMatchObject({ amount: "13", unit: HOT_UNIT });
+
+    rows.shadowRoot.querySelector("sl-button.add-button").click();
+    await settle(el);
+    expect(el.transfers).toHaveLength(2);
+    rows.shadowRoot.querySelector("sl-button.remove-button").click();
+    await settle(el);
+    expect(el.transfers).toHaveLength(1);
+
+    const memo = el.shadowRoot.querySelector("sl-textarea#note");
+    memo.value = "Order 1043";
+    memo.dispatchEvent(new CustomEvent("sl-input"));
+    await settle(el);
+    expect(el.note).toBe("Order 1043");
+
+    const other = encodeHashToBase64(new Uint8Array([0x84, 0x20, 0x24, ...Array(36).fill(11)]));
+    const contact = el.shadowRoot
+      .querySelector("select-contact")
+      .shadowRoot.querySelector('sl-input[slot="trigger"]');
+    contact.value = other;
+    contact.dispatchEvent(new CustomEvent("sl-input"));
+    await settle(el);
+    expect(el.counterparty).toBe(other);
+    expect(keyLine(el).agentKey).toBe(other);
+  });
+
+  it("fills one opening: the next open resets, and a link with no amount opens one empty row", async () => {
+    const el = await openFromLink(LINK);
+
+    el._handleDialogClose();
+    el.isOpen = false;
+    await settle(el);
+    el.isOpen = true;
+    await settle(el);
+    expect(el.prefill).toBe(LINK);
+    expect(el.counterparty).toBe("");
+    expect(el.note).toBe("");
+    expect(notice(el)).toBeNull();
+    expect(amountInput(el).fromLink).toBe(false);
+
+    el._handleDialogClose();
+    el.isOpen = false;
+    el.transactionMode = "request";
+    el.prefill = { rows: [] };
+    await settle(el);
+    el.isOpen = true;
+    await settle(el);
+    expect(el.transfers).toEqual([{ amount: "", unit: null, type: "credit" }]);
+    expect(notice(el)).not.toBeNull();
+    expect(keyLine(el)).toBeNull();
+  });
+
+  it("opens with an inert submit button, which a click works only from 1000 ms", async () => {
+    const el = await openFromLink(LINK);
+    const button = payButton(el);
+    expect(el.counterpartyFound).toBe(true);
+    expect(button.hasAttribute("autofocus")).toBe(false);
+    expect(button.hasAttribute("disabled")).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(999);
+    button.click();
+    await settle(el);
+    expect(createCommitmentMock).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    await el.updateComplete;
+    expect(button.hasAttribute("disabled")).toBe(false);
+    button.click();
+    await settle(el);
+    expect(createCommitmentMock).toHaveBeenCalledOnce();
+  });
+
+  it("sends nothing on Enter or Ctrl+Enter in a field or on the dialog, only on its button", async () => {
+    const el = await openFromLink(LINK);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    for (const ctrlKey of [false, true]) {
+      await pressEnterIn(el, amountInput(el), "input", { ctrlKey });
+      await pressEnterOn(el, el.shadowRoot.querySelector("sl-dialog"), { ctrlKey });
+    }
+    expect(createCommitmentMock).not.toHaveBeenCalled();
+
+    await pressEnterOn(el, payButton(el));
+    expect(createCommitmentMock).toHaveBeenCalledOnce();
+  });
+
+  it("never shows a recipient the network does not hold as found, or pays it", async () => {
+    const answers = holdLookups();
+    const el = await openFromLink({ to: CP_PUBKEY_B64, rows: [{ amount: "5", unit: HOT_UNIT }] });
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(agentDataPresentMock).toHaveBeenCalledWith(decodeHashFromBase64(CP_PUBKEY_B64));
+    expect(el.counterpartyFound).toBe(false);
+    expect(payButton(el).hasAttribute("disabled")).toBe(true);
+
+    answers[0]!(false);
+    await settle(el);
+
+    expect(el.counterparty).toBe(CP_PUBKEY_B64);
+    expect(el.counterpartyFound).toBe(false);
+    expect(payButton(el).hasAttribute("disabled")).toBe(true);
+    const picker = el.shadowRoot.querySelector("select-contact");
+    expect(picker.shadowRoot.textContent).toContain(getCopy("agent-not-found-on-network"));
+    payButton(el).click();
+    await pressEnterOn(el, payButton(el));
+    expect(createCommitmentMock).not.toHaveBeenCalled();
+  });
+
+  it("waits for the network to find the recipient, never for it to be saved as a contact", async () => {
+    const answers = holdLookups();
+    const el = await openFromLink(LINK);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(payButton(el).hasAttribute("disabled")).toBe(true);
+    payButton(el).click();
+    await settle(el);
+    expect(createCommitmentMock).not.toHaveBeenCalled();
+
+    answers[0]!(true);
+    await settle(el);
+    expect(el.counterpartySaved).toBe(false);
+    expect(payButton(el).hasAttribute("disabled")).toBe(false);
+    payButton(el).click();
+    await settle(el);
+    expect(createCommitmentMock).toHaveBeenCalledWith(
+      { "1": "-12.50" },
+      CP_PUBKEY_B64,
+      "Order 1042"
+    );
+  });
+
+  it.each([
+    ["pay", createCommitmentMock, "-"],
+    ["request", createProposalMock, ""],
+  ] as const)("%s sends each row's amount text unchanged", async (mode, create, sign) => {
+    const el = await openFromLink(
+      {
+        to: CP_PUBKEY_B64,
+        rows: [
+          { amount: "12.50", unit: HOT_UNIT },
+          { amount: "12345678901.123456", unit: ZF_UNIT },
+        ],
+      },
+      mode
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+
+    payButton(el).click();
+    await settle(el);
+
+    expect(create).toHaveBeenCalledWith(
+      { "1": `${sign}12.50`, "0": `${sign}12345678901.123456` },
+      CP_PUBKEY_B64,
+      undefined
+    );
   });
 });

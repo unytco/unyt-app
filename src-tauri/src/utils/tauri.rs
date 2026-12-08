@@ -5,7 +5,7 @@ use holochain::prelude::AppStatus;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_holochain::{HolochainExt, WindowOptions};
 use tracing::info;
 
@@ -135,7 +135,7 @@ fn hand_over_to_main_window(handle: &AppHandle) -> bool {
 
 /// Bring the app forward, for a second launch or a deep link. The main window exists but is
 /// hidden until the handover, so during boot the window to raise is the splash.
-pub fn focus_front_window(handle: &AppHandle) {
+pub fn focus_front_window<R: Runtime>(handle: &AppHandle<R>) {
     let front = handle
         .get_webview_window(MAIN_LABEL)
         .filter(|main| main.is_visible().unwrap_or(true))

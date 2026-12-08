@@ -1,4 +1,4 @@
-import { assertMockBuild, snap, waitForTag, deepClickText } from "./helpers";
+import { assertMockBuild, snap, waitForTag, waitForToast, deepClickText } from "./helpers";
 
 /**
  * Screenshot gallery for the W8 restore's post-install states (task 19): the
@@ -46,21 +46,6 @@ async function isolateToast(): Promise<void> {
     if (root) root.style.visibility = "hidden";
     document.body.style.background = "#16161c";
   });
-}
-
-/** Wait until a toast (sl-alert) showing this text is present. */
-async function waitForToast(text: string): Promise<void> {
-  await browser.waitUntil(
-    () =>
-      browser.execute(
-        new Function(
-          "text",
-          `${WALK} for(const e of walk(document)){if(e.tagName.toLowerCase()==='sl-alert' && (e.textContent||'').includes(text)) return true;}return false;`,
-        ) as any,
-        text,
-      ),
-    { timeout: 15_000, interval: 300, timeoutMsg: `toast "${text}" never appeared` },
-  );
 }
 
 describe("Restore states gallery (finishing toast + outcome notices)", () => {

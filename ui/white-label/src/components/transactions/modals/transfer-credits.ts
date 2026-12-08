@@ -1,18 +1,15 @@
 import { AppClient, encodeHashToBase64 } from "@holochain/client";
-// import { isWeaveContext } from "@theweave/api";
-import { AsyncResult } from "@tnesh-stack/signals";
 import { css, html } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { getCopy } from "../../../copy/copy";
-import { connectionService } from "../../../services";
+import type { FilledAmount } from "../../../services/deep-link-amounts";
 import { migrationModeService } from "../../../services/migration-mode-service";
 import { LiveLitElement, UnytStore } from "../../../services/client/signal-store/store";
 import { TransactionService } from "../../../services/components/transaction-service";
 import { customStyles } from "../../../styles/custom-css";
 import { sharedStyles } from "../../../styles/global-css";
-import type { UnitDetail } from "../../../types/lane";
-import type { AmountUnitData } from "../../../types/transactions";
 import { TransactionType } from "../../../types/transactions";
+import { isDecimalText, signedAmounts } from "../../../utils/decimal-text";
 import { extractErrorMessage, mayHaveCommitted } from "../../../utils/formatters";
 import {
   beginTransactionAttempt,
@@ -20,6 +17,7 @@ import {
   type TransactionAttempt,
 } from "../../../utils/transaction-helpers";
 import { KeyboardSubmitController } from "../../../utils/keyboard-submit-controller";
+import { LinkSubmitGuard } from "../../../utils/link-submit-guard";
 import { validatePubkey } from "../../../utils/validation";
 import { watchedTransactionsDB } from "../../../services/db/watched-transactions-db";
 import { fireAndForget } from "../../../utils/fire-and-forget";
@@ -28,7 +26,11 @@ import type { SelectContact } from "../../dropdowns/select-contact";
 import "../../dropdowns/select-unit";
 import "../../error-message";
 import "../../inputs/multi-amount-unit-input";
-import type { MultiAmountUnitInput } from "../../inputs/multi-amount-unit-input";
+import type { AmountRow } from "../../inputs/multi-amount-unit-input";
+import "../shared/link-agent-key";
+import { renderLinkFormNotice } from "../shared/link-form-notice";
+
+export type PayRequestPrefill = { to?: string; rows: FilledAmount[]; memo?: string };
 
 @customElement("transfer-credits")
 export class TransferCredits extends LiveLitElement {
@@ -37,6 +39,10 @@ export class TransferCredits extends LiveLitElement {
   @property({ type: Boolean }) standalone: boolean = false;
   @property({ type: String }) transactionMode: "pay" | "request" = "pay";
   @property() unytStore: UnytStore | null = null;
+  /** Filled in when the form opens, in place of the reset. Each prefill fills one opening, so a host
+   * that leaves it set opens a plain form next time. */
+  @property({ attribute: false }) prefill: PayRequestPrefill | null = null;
+  private _appliedPrefill: PayRequestPrefill | null = null;
   private transactionService: TransactionService;
   @state() private counterparty: string = "";
   @state() private counterpartyFound: boolean = true;
@@ -44,22 +50,11 @@ export class TransferCredits extends LiveLitElement {
   @state() private note: string = "";
   @state() private isSubmitting: boolean = false;
   @state() private toastMessage: [string, string] | null = null;
-  @state() private transfers: AmountUnitData[] = [{ amount: "", unit: null, type: "debit" }];
+  @state() private transfers: AmountRow[] = [{ amount: "", unit: null, type: "debit" }];
   @state() private addToWatchedItems: boolean = false;
-
-  // When set, the next open-transition will skip `resetForm()` so that
-  // deep-link preload values survive. Cleared after one use. See preload().
-  private _skipNextReset: boolean = false;
-
-  // private get isMobile(): boolean {
-  //   if (isWeaveContext()) return false;
-  //   return window.innerWidth <= 768;
-  // }
+  @state() private _fromLink = false;
 
   @state() private _isConnected: boolean = false;
-  private get globalUnitsResult(): AsyncResult<UnitDetail[] | unknown> | undefined {
-    return this._isConnected ? connectionService.unytStore?.globalUnits.get() : undefined;
-  }
 
   constructor() {
     super();
@@ -67,9 +62,11 @@ export class TransferCredits extends LiveLitElement {
   }
 
   private _keyboard = new KeyboardSubmitController(this, {
-    isActive: () => this.isOpen,
+    isActive: () => this.isOpen && !this._fromLink,
     onSubmit: e => this.handleSubmit(e),
   });
+
+  private _guard = new LinkSubmitGuard(this, () => this.handleSubmit());
 
   private _contactSavedHandler = (e: Event) => {
     const pubkey = (e as CustomEvent<{ pubkey?: string }>).detail?.pubkey?.trim();
@@ -111,16 +108,10 @@ export class TransferCredits extends LiveLitElement {
     }
   }
 
-  private _handleDialogOpen() {
-    // Dialog opened
-  }
-
   private _handleDialogClose() {
     console.log("Dialog closed from transfer-credits");
     this.toastMessage = null;
-    // Reset form when dialog is closed
     this.resetForm();
-    // Dialog closed
     this.dispatchEvent(new CustomEvent("close-dialog", { bubbles: true, composed: true }));
   }
 
@@ -241,6 +232,10 @@ export class TransferCredits extends LiveLitElement {
         font-weight: 400;
       }
 
+      link-agent-key {
+        margin-top: var(--sl-spacing-x-small);
+      }
+
       @media (max-width: 768px) {
         sl-dialog::part(panel) {
           min-width: unset;
@@ -274,12 +269,18 @@ export class TransferCredits extends LiveLitElement {
         ];
         return false;
       }
-      // Ensure amount is positive
       const amount = parseFloat(t.amount);
       if (amount <= 0) {
         this.toastMessage = [
           getCopy("please-enter-valid-amounts"),
           getCopy("amount-must-be-positive"),
+        ];
+        return false;
+      }
+      if (!isDecimalText(t.amount)) {
+        this.toastMessage = [
+          getCopy("please-enter-valid-amounts"),
+          getCopy("please-enter-valid-amounts"),
         ];
         return false;
       }
@@ -313,62 +314,28 @@ export class TransferCredits extends LiveLitElement {
   }
 
   private resetForm() {
-    const units =
-      this.globalUnitsResult?.status === "completed"
-        ? (this.globalUnitsResult.value as UnitDetail[])
-        : [];
-    const defaultType = this.transactionMode === "pay" ? "debit" : "credit";
-    this.transfers = [{ amount: "", unit: null, type: defaultType }];
-    this.counterparty = "";
-    this.counterpartyFound = true;
-    this.counterpartySaved = false;
-    this.note = "";
+    this.fill([]);
+    this._fromLink = false;
+    this._guard.stop();
   }
 
-  /**
-   * Preload fields from a deep link (or any external caller) before the modal
-   * is opened. Also flags the next open-transition to skip the usual reset so
-   * these values survive. Call this first, then set `isOpen = true` on the
-   * parent.
-   *
-   * Units are matched by `unit_symbol` (case-insensitive) against the set of
-   * global units the conductor is currently aware of. If the symbol can't be
-   * resolved the amount is still preloaded and the user just needs to pick a
-   * unit manually.
-   */
-  public preload(params: {
-    mode: "pay" | "request";
-    to?: string;
-    note?: string;
-    transfers?: Array<{ amount: string; unit: string }>;
-  }) {
-    this._skipNextReset = true;
-    this.transactionMode = params.mode;
-    const defaultType = params.mode === "pay" ? "debit" : "credit";
+  private applyPrefill({ to, rows, memo }: PayRequestPrefill) {
+    this.fill(rows, to, memo);
+    this._fromLink = true;
+    this._guard.start();
+  }
 
-    const globalUnits =
-      this.globalUnitsResult?.status === "completed"
-        ? (this.globalUnitsResult.value as UnitDetail[])
-        : [];
-
-    const preloaded: AmountUnitData[] =
-      params.transfers && params.transfers.length > 0
-        ? params.transfers.map(t => {
-            const match = t.unit
-              ? (globalUnits.find(u => u.unit_symbol.toLowerCase() === t.unit.toLowerCase()) ??
-                null)
-              : null;
-            return { amount: t.amount, unit: match, type: defaultType };
-          })
-        : [{ amount: "", unit: null, type: defaultType }];
-
-    this.transfers = preloaded;
-    this.counterparty = params.to ?? "";
-    this.counterpartyFound = !params.to;
+  /** A `to` stays not found until the network has been asked. */
+  private fill(rows: Omit<AmountRow, "type">[], to?: string, note?: string) {
+    const type = this.transactionMode === "pay" ? "debit" : "credit";
+    this.transfers =
+      rows.length > 0 ? rows.map(row => ({ ...row, type })) : [{ amount: "", unit: null, type }];
+    this.counterparty = to ?? "";
+    this.counterpartyFound = !to;
     this.counterpartySaved = false;
-    this.note = params.note ?? "";
+    this.note = note ?? "";
     this.toastMessage = null;
-    if (params.to) fireAndForget(this._lookUpCounterparty(params.to), "look up linked recipient");
+    if (to) fireAndForget(this._lookUpCounterparty(to), "look up linked recipient");
   }
 
   /** Sets nothing itself: the `contact-selected` handler in `render` marks the recipient found. */
@@ -397,8 +364,8 @@ export class TransferCredits extends LiveLitElement {
     );
   }
 
-  private async handleSubmit(e: Event) {
-    e.preventDefault();
+  private async handleSubmit(e?: Event) {
+    e?.preventDefault();
     if (migrationModeService.guardAction()) return;
     if (this.isSubmitting) return;
     this.isSubmitting = true;
@@ -409,16 +376,7 @@ export class TransferCredits extends LiveLitElement {
     const watch = this.addToWatchedItems;
     let attempt: TransactionAttempt | undefined;
     try {
-      console.log("Submitting transfers:", this.transfers);
-
-      // Get signed amount object from the component
-      const amountInput = this.shadowRoot?.querySelector(
-        "multi-amount-unit-input"
-      ) as MultiAmountUnitInput;
-      const amountObject = amountInput?.getSignedAmountObject() || {};
-
-      console.log("Amount object to transfer:", amountObject);
-
+      const amountObject = signedAmounts(this.transfers);
       attempt = beginTransactionAttempt(
         this.transactionMode === "pay" ? TransactionType.Commitment : TransactionType.Proposal,
         this.counterparty,
@@ -511,8 +469,9 @@ export class TransferCredits extends LiveLitElement {
       this.transactionService = new TransactionService();
     }
     if (changedProperties.has("isOpen") && this.isOpen) {
-      if (this._skipNextReset) {
-        this._skipNextReset = false;
+      if (this.prefill && this.prefill !== this._appliedPrefill) {
+        this._appliedPrefill = this.prefill;
+        this.applyPrefill(this.prefill);
       } else {
         this.resetForm();
       }
@@ -534,7 +493,6 @@ export class TransferCredits extends LiveLitElement {
     return html`
       <sl-dialog
         ?open=${this.isOpen}
-        @sl-show=${this._handleDialogOpen}
         @sl-hide=${this._handleDialogClose}
         @sl-request-close=${this.standalone ? (e: CustomEvent) => e.preventDefault() : undefined}
       >
@@ -547,6 +505,7 @@ export class TransferCredits extends LiveLitElement {
           </div>
         </div>
         <sl-form>
+          ${this._fromLink ? renderLinkFormNotice() : ""}
           ${this.toastMessage
             ? html`
                 <error-message
@@ -572,6 +531,9 @@ export class TransferCredits extends LiveLitElement {
                 this.counterpartySaved = e.detail.isSaved || false;
               }}
             ></select-contact>
+            ${this._fromLink && this.counterparty
+              ? html`<link-agent-key .agentKey=${this.counterparty}></link-agent-key>`
+              : ""}
             ${this.counterparty &&
             this.client?.myPubKey &&
             this.counterparty ===
@@ -592,6 +554,7 @@ export class TransferCredits extends LiveLitElement {
                   <multi-amount-unit-input
                     .amounts=${this.transfers}
                     ?filterOutMeasurementUnits=${true}
+                    ?fromLink=${this._fromLink}
                     .visibleSections=${this.transactionMode === "pay" ? "debit" : "credit"}
                     addButtonText=${this.transactionMode === "pay"
                       ? getCopy("add-another-debit")
@@ -632,10 +595,12 @@ export class TransferCredits extends LiveLitElement {
                 ?loading=${this.isSubmitting}
                 ?disabled=${this.isSubmitting ||
                 !this.counterpartyFound ||
+                (this._fromLink && !this._guard.armed) ||
                 (this.client?.myPubKey &&
                   this.counterparty ===
                     (this.client?.myPubKey ? encodeHashToBase64(this.client.myPubKey) : ""))}
-                @click=${this.handleSubmit}
+                @click=${this._fromLink ? this._guard.onClick : this.handleSubmit}
+                @keydown=${this._fromLink ? this._guard.onKeydown : undefined}
               >
                 ${this.transactionMode === "pay" ? getCopy("pay") : getCopy("request")}
                 <sl-icon slot="prefix" library="material" name="check"></sl-icon>

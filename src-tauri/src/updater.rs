@@ -261,11 +261,11 @@ pub async fn install_update(app: AppHandle, version: String) -> Result<(), Insta
         let message = format!("installing v{} failed: {e}", update.version);
         tracing::error!(target: "unyt", "updater: {message}");
         if hidden.load(Ordering::SeqCst) {
-            app.restart()
+            crate::deep_link::restart(&app)
         }
         return Err(InstallError::Failed(message));
     }
-    app.restart()
+    crate::deep_link::restart(&app)
 }
 
 #[cfg(test)]

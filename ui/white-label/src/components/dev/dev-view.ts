@@ -16,6 +16,7 @@ import { customStyles } from "../../styles/custom-css";
 import { sharedStyles } from "../../styles/global-css";
 import { SmartAgreement } from "../../types/agreement";
 import { CodeTemplate } from "../../types/templates";
+import { sortVersionsByPublishedAtDesc } from "../../utils/agreement-versions";
 import "../runtime/loading-spinner";
 import { ViewBase } from "../view-base";
 import "./agreement-view";
@@ -32,24 +33,6 @@ import {
   type BuildPanelActionsDetail,
   type BuildPanelHeaderAction,
 } from "./build-ui/header-actions";
-
-/**
- * Sort agreement / template versions newest-first by `published_at`. The order is **stable**
- * (same input → same output regardless of which version is selected) and tolerates missing
- * `published_at` values by treating them as the oldest possible. Items with equal timestamps
- * keep their input order so a deterministic tie-break is preserved.
- */
-function sortVersionsByPublishedAtDesc<T extends { published_at?: number }>(versions: T[]): T[] {
-  return versions
-    .map((v, i) => ({ v, i }))
-    .sort((a, b) => {
-      const ta = a.v.published_at ?? 0;
-      const tb = b.v.published_at ?? 0;
-      if (tb !== ta) return tb - ta;
-      return a.i - b.i;
-    })
-    .map(({ v }) => v);
-}
 
 @customElement("dev-view")
 export class DevView extends ViewBase {
@@ -131,8 +114,6 @@ export class DevView extends ViewBase {
           ];
         } else {
           const agreement = await agreementService.getAgreement(routeParams.agreementId);
-          // Stable reverse-chronological order (newest first); the order does not change
-          // as the user selects different versions in the rail.
           this.currentAgreement = sortVersionsByPublishedAtDesc([
             agreement.smart_agreement,
             ...agreement.other_versions,
@@ -159,8 +140,6 @@ export class DevView extends ViewBase {
           ];
         } else {
           const template = await codeTemplateService.getCodeTemplate(routeParams.templateId);
-          // Stable reverse-chronological order (newest first); the order does not change
-          // as the user selects different versions in the rail.
           this.currentTemplate = sortVersionsByPublishedAtDesc([
             template.code_template,
             ...template.other_versions,

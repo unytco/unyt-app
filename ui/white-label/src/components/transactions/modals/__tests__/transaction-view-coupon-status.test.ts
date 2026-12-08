@@ -42,10 +42,14 @@ const LIVE = coupon(Math.floor(Date.now() / 1000) + 86_400);
 /** Noon UTC on 15 Nov 2023, so the date reads the same in every timezone the tests run in. */
 const LAPSED = coupon(1_700_049_600);
 
-function view(c: string, opts: { tableType?: TableType; settlement?: string } = {}) {
+function view(
+  c: string,
+  opts: { tableType?: TableType; settlement?: string | undefined; fromLink?: boolean } = {}
+) {
   const el = document.createElement("transaction-view") as any;
   el.transaction = transferOut();
   el.tableType = opts.tableType ?? TableType.Action;
+  el.fromLink = opts.fromLink ?? false;
   el._couponUrl = couponClaimUrl(c);
   el._couponSettlement = opts.settlement;
   return el;
@@ -147,6 +151,16 @@ describe("the coupon section of Interaction Details", () => {
 
     expect(block.buttons).toEqual(["action-button-copy"]);
     expect(block.line).toBe(getCopy("coupon-claimed-description"));
+  });
+
+  it.each([
+    ["unredeemed", LIVE, undefined],
+    ["expired", LAPSED, undefined],
+    ["dismissed", LIVE, "dismissed"],
+  ])("offers nothing for a coupon that is %s in a view a link opened", (_, c, settlement) => {
+    expect(claimBlock(view(c, { settlement })).buttons).not.toEqual([]);
+
+    expect(claimBlock(view(c, { settlement, fromLink: true })).buttons).toEqual([]);
   });
 });
 

@@ -24,6 +24,9 @@ export class SelectUnit extends LiveLitElement {
   @property({ type: Boolean }) disabled: boolean = false;
   @property({ type: String }) size: "small" | "medium" | "large" = "medium";
   @property({ type: Boolean }) filterOutMeasurementUnits: boolean = false;
+  /** A link filled the form, so only the sheet's rates value it in another currency, and the rate
+   * API is never asked. */
+  @property({ type: Boolean }) fromLink: boolean = false;
   @state() private _isConnected: boolean = false;
   @property({ type: Array }) excludeUnitIndexes: number[] = [];
   @state() private _dialogOpen: boolean = false;
@@ -276,6 +279,7 @@ export class SelectUnit extends LiveLitElement {
     const userRef = this.userRefCode;
     const sheetConverted = convertFromSheetReference(value, sheet, userRef);
     if (sheetConverted != null) return sheetConverted;
+    if (this.fromLink) return null;
     const fallbackRate = getCachedFxRate(this.sheetRefCode, userRef);
     if (fallbackRate != null) return value * fallbackRate;
     return null;
@@ -305,7 +309,11 @@ export class SelectUnit extends LiveLitElement {
 
   override render() {
     const units = this.displayUnits;
-    requestFallbackRateForSheet(this.conversionSheet, this.userRefCode, () => this.requestUpdate());
+    if (!this.fromLink) {
+      requestFallbackRateForSheet(this.conversionSheet, this.userRefCode, () =>
+        this.requestUpdate()
+      );
+    }
 
     const triggerLabel = this.selectedUnit ? this.selectedUnit.unit_symbol : null;
 

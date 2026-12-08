@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
 
-/**
- * A unit's card states what it owes in unpaid fees, in the advanced view only:
- * the amount has already been deducted and is not spendable, so the normal view
- * would only raise questions.
- */
-
 const { storeState, connectionServiceStub } = vi.hoisted(() => {
   const storeState = {
     feesOwed: {} as Record<string, string>,
@@ -29,6 +23,12 @@ const { storeState, connectionServiceStub } = vi.hoisted(() => {
             unit_type: { MonetaryUnit: { precision: 6 } },
             unit_symbol: "HF",
             unit_name: "HoloFuel",
+          },
+          {
+            index: 2,
+            unit_type: { MeasurementUnit: { precision: 0 } },
+            unit_symbol: "GETS",
+            unit_name: "DHT Gets",
           },
         ]),
         ledger: {
@@ -56,6 +56,8 @@ vi.mock("../../services/client/connection-service", () => ({
 
 import "../agent-dropdown";
 import { UiMode } from "../../services/ui-mode";
+import { setLocale } from "../../copy/locale-store";
+import { getUnitTypeCopy } from "../../copy/unit-types";
 
 function overview(): HTMLElement {
   const el = document.createElement("agent-dropdown") as any;
@@ -76,9 +78,15 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  setLocale("en-US");
   vi.clearAllMocks();
 });
 
+/**
+ * A unit's card states what it owes in unpaid fees, in the advanced view only:
+ * the amount has already been deducted and is not spendable, so the normal view
+ * would only raise questions.
+ */
 describe("agent-dropdown unpaid fees row", () => {
   it("states what a unit owes, on that unit's card only", () => {
     storeState.feesOwed = { "0": "2.5" };
@@ -103,5 +111,24 @@ describe("agent-dropdown unpaid fees row", () => {
     storeState.feesOwed = { "0": "2.5", "1": "7" };
 
     expect(unpaidRows(overview())).toEqual(["Unpaid Fees: 2.5 ZF", "Unpaid Fees: 7 HF"]);
+  });
+});
+
+describe("agent-dropdown balances headings", () => {
+  const headings = (container: HTMLElement): string[] =>
+    Array.from(container.querySelectorAll(".unit-type-label")).map(node =>
+      (node.textContent ?? "").trim()
+    );
+
+  it("heads monetary units as units of exchange and measurement units as units of measure", () => {
+    expect(headings(overview())).toEqual(["Units of exchange", "Units of measure"]);
+    expect(getUnitTypeCopy("MeasurementUnit")).toBe("Measurements");
+  });
+
+  it("heads them in the chosen locale", () => {
+    setLocale("de-DE");
+
+    expect(headings(overview())).toEqual(["Tauscheinheiten", "Maßeinheiten"]);
+    expect(getUnitTypeCopy("MeasurementUnit")).toBe("Messungen");
   });
 });

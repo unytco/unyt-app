@@ -2,6 +2,7 @@ import { encodeHashToBase64 } from "@holochain/client";
 import { invoke } from "@tauri-apps/api/core";
 import { BACKEND_COMMANDS } from "../types/runtime";
 import type { PaginationParams, Transaction } from "../types/transactions";
+import { isDecimalText } from "../utils/decimal-text";
 import { isDetailsVariant } from "../utils/transaction-helpers";
 import { isHoloFuelNetwork } from "../utils/holofuel-network";
 import { isHolochainAgentKey } from "../utils/validation";
@@ -70,8 +71,6 @@ export function normalizeEmail(email: string): string | null {
   return normalized.includes("@") ? normalized : null;
 }
 
-const DECIMAL = /^\d+(\.\d+)?$/;
-
 /** Compared as exact decimals, not floats, so an amount at the limit of a unit's precision is
  * never let through or held back by rounding. */
 function compareDecimals(a: string, b: string): number {
@@ -99,7 +98,7 @@ export function hasRemaining(voucher: Voucher): boolean {
  * the amount claimed is the amount the payment request then carries. */
 export function isClaimableAmount(amount: string, remaining: string): boolean {
   return (
-    isCanonicalAmount(amount) && DECIMAL.test(remaining) && compareDecimals(amount, remaining) <= 0
+    isCanonicalAmount(amount) && isDecimalText(remaining) && compareDecimals(amount, remaining) <= 0
   );
 }
 
@@ -243,8 +242,8 @@ function isVoucher(value: any): value is Voucher {
     isText(value?.id) &&
     isText(value?.type) &&
     isTextMatching(/^\d+$/, value?.unit_index) &&
-    isTextMatching(DECIMAL, value?.amount) &&
-    isTextMatching(DECIMAL, value?.remaining) &&
+    isDecimalText(value?.amount) &&
+    isDecimalText(value?.remaining) &&
     isText(value?.payer_agent) &&
     isHolochainAgentKey(value.payer_agent) &&
     Array.isArray(value?.claims) &&
@@ -267,7 +266,7 @@ function claimAnswerProblem(reply: any, listed: Voucher, amount: string): string
   const listedClaim = voucher.claims.find(other => other.claim_id === claim.claim_id);
   if (
     !listedClaim ||
-    !DECIMAL.test(listedClaim.amount) ||
+    !isDecimalText(listedClaim.amount) ||
     compareDecimals(listedClaim.amount, claim.amount) !== 0 ||
     listedClaim.status !== claim.status ||
     listedClaim.payload !== claim.payload

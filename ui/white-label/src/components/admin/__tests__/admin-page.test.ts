@@ -134,7 +134,7 @@ vi.mock("../../../services/db/agent-settings-db", () => ({
 }));
 vi.mock("../../../services/db/lane-db", () => ({ laneDB: {} }));
 
-import "../admin-page";
+import { EMPTY_VALUE } from "../admin-page";
 import { encodeHashToBase64 } from "@holochain/client";
 import { UiMode } from "../../../services/ui-mode";
 import type { UnitDetail } from "../../../types/lane";
@@ -394,10 +394,10 @@ beforeEach(() => {
   // Default: every agreement resolves with a title and has a NEWER version,
   // so lanes get both an enforced and an upcoming entry.
   getAgreementMock.mockReset().mockImplementation(async (id: string) => ({
-    smart_agreement: { id, title: `Title:${id}` },
+    smart_agreement: { id, title: `Title:${id}`, published_at: 1 },
     other_versions: [
-      { id, title: `Title:${id}` },
-      { id: `${id}::v2`, title: `Upcoming:${id}` },
+      { id, title: `Title:${id}`, published_at: 1 },
+      { id: `${id}::v2`, title: `Upcoming:${id}`, published_at: 2 },
     ],
   }));
   refreshLanesMock.mockReset();
@@ -682,13 +682,10 @@ describe("admin-page — lane (network) panels", () => {
     expect(sr(el).textContent).toContain("No service units defined");
   });
 
-  it("enforced agreement already at its latest version → upcoming cell shows an em-dash, not 'Loading...'", async () => {
-    // When the enforced agreement IS the latest, fetchEnforcedAgreement now
-    // writes the "—" sentinel to upcomingAgreements, so the cell resolves to an
-    // em-dash instead of hanging on the loading copy forever.
+  it("enforced agreement is the newest version → upcoming cell shows an em-dash, not the older version last in the list", async () => {
     getAgreementMock.mockImplementation(async (id: string) => ({
-      smart_agreement: { id, title: `Title:${id}` },
-      other_versions: [{ id, title: `Title:${id}` }],
+      smart_agreement: { id, title: `Title:${id}`, published_at: 2 },
+      other_versions: [{ id: `${id}::v1`, title: `Older:${id}`, published_at: 1 }],
     }));
 
     const el = await mount();
@@ -696,8 +693,7 @@ describe("admin-page — lane (network) panels", () => {
 
     const rows = agreementRows(el);
     expect(cellText(rows[0]!, 1)).toContain("Title:ag-a-cla");
-    expect(cellText(rows[0]!, 2)).toContain("—");
-    expect(cellText(rows[0]!, 2)).not.toContain("Loading...");
+    expect(cellText(rows[0]!, 2)).toBe(EMPTY_VALUE);
   });
 
   it("a lane shows its definition's window, and says when that window has not opened", async () => {

@@ -150,6 +150,33 @@ describe("the claim URL copy button", () => {
   });
 });
 
+describe("a view a link opens", () => {
+  const WITHDRAW_TO = "0x00000000000000000000000000000000000000aa";
+
+  function withdrawing(fromLink: boolean) {
+    const el = view();
+    el.fromLink = fromLink;
+    el.transaction = {
+      ...parkedSpend(),
+      details: { ParkedSpend: { attached_payload: { withdraw_to_address: WITHDRAW_TO } } },
+    };
+    const container = claimBlock(el);
+    return {
+      buttons: [...container.querySelectorAll(".coupon-actions sl-button")].map(b => b.className),
+      copiesAddress: !!container.querySelector("[data-testid='copy-withdraw-address']"),
+    };
+  }
+
+  it("offers no claim, and no copy of the claim URL or the withdraw address", () => {
+    expect(withdrawing(false)).toEqual({
+      buttons: ["action-button-dismiss", "action-button-copy", "action-button-claim-code"],
+      copiesAddress: true,
+    });
+
+    expect(withdrawing(true)).toEqual({ buttons: [], copiesAddress: false });
+  });
+});
+
 describe("the Dismiss button", () => {
   const dismiss = (container: HTMLElement) => {
     const button = container.querySelector("sl-button.action-button-dismiss");

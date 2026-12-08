@@ -1050,7 +1050,7 @@ export class SelectContact extends SignalWatcher(LitElement) {
     } catch (e) {
       // `isHolochainAgentKey` already passed, so this is that test being wrong about the
       // key rather than anything to do with the network.
-      console.error("Agent key passed the shape test but did not decode:", pubkey, e);
+      console.error("An agent key passed the shape test but did not decode:", e);
       return "unknown";
     }
 
@@ -1063,7 +1063,10 @@ export class SelectContact extends SignalWatcher(LitElement) {
 
     const presence = toAgentPresence(result);
     if (presence === "unknown") {
-      console.warn(`Agent presence check for ${pubkey} did not complete:`, result);
+      console.warn(
+        "An agent presence check did not complete:",
+        result instanceof Error ? result.name : result
+      );
     }
     return presence;
   }

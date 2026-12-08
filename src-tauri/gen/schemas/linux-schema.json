@@ -2487,6 +2487,12 @@
           "markdownDescription": "Enables the reset_joining_state command without any pre-configured scope."
         },
         {
+          "description": "Enables the restart_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restart-app",
+          "markdownDescription": "Enables the restart_app command without any pre-configured scope."
+        },
+        {
           "description": "Enables the restore_account command without any pre-configured scope.",
           "type": "string",
           "const": "allow-restore-account",
@@ -2515,6 +2521,12 @@
           "type": "string",
           "const": "allow-sign-voucher-request",
           "markdownDescription": "Enables the sign_voucher_request command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the take_open_links command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-take-open-links",
+          "markdownDescription": "Enables the take_open_links command without any pre-configured scope."
         },
         {
           "description": "Enables the ui_ready command without any pre-configured scope.",
@@ -2673,6 +2685,12 @@
           "markdownDescription": "Denies the reset_joining_state command without any pre-configured scope."
         },
         {
+          "description": "Denies the restart_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restart-app",
+          "markdownDescription": "Denies the restart_app command without any pre-configured scope."
+        },
+        {
           "description": "Denies the restore_account command without any pre-configured scope.",
           "type": "string",
           "const": "deny-restore-account",
@@ -2701,6 +2719,12 @@
           "type": "string",
           "const": "deny-sign-voucher-request",
           "markdownDescription": "Denies the sign_voucher_request command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the take_open_links command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-take-open-links",
+          "markdownDescription": "Denies the take_open_links command without any pre-configured scope."
         },
         {
           "description": "Denies the ui_ready command without any pre-configured scope.",
@@ -6967,36 +6991,6 @@
           "type": "string",
           "const": "notification:deny-show",
           "markdownDescription": "Denies the show command without any pre-configured scope."
-        },
-        {
-          "description": "This permission set configures which\nprocess features are by default exposed.\n\n#### Granted Permissions\n\nThis enables to quit via `allow-exit` and restart via `allow-restart`\nthe application.\n\n#### This default permission set includes:\n\n- `allow-exit`\n- `allow-restart`",
-          "type": "string",
-          "const": "process:default",
-          "markdownDescription": "This permission set configures which\nprocess features are by default exposed.\n\n#### Granted Permissions\n\nThis enables to quit via `allow-exit` and restart via `allow-restart`\nthe application.\n\n#### This default permission set includes:\n\n- `allow-exit`\n- `allow-restart`"
-        },
-        {
-          "description": "Enables the exit command without any pre-configured scope.",
-          "type": "string",
-          "const": "process:allow-exit",
-          "markdownDescription": "Enables the exit command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the restart command without any pre-configured scope.",
-          "type": "string",
-          "const": "process:allow-restart",
-          "markdownDescription": "Enables the restart command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the exit command without any pre-configured scope.",
-          "type": "string",
-          "const": "process:deny-exit",
-          "markdownDescription": "Denies the exit command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the restart command without any pre-configured scope.",
-          "type": "string",
-          "const": "process:deny-restart",
-          "markdownDescription": "Denies the restart command without any pre-configured scope."
         },
         {
           "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-get-bottom-inset`\n- `allow-get-top-inset`\n- `allow-registerListener`\n- `allow-unregister-listener`",

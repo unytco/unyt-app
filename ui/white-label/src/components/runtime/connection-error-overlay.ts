@@ -156,7 +156,7 @@ export class ConnectionErrorOverlay extends LitElement {
 
   async restartApp() {
     try {
-      await invoke("plugin:process|restart");
+      await invoke(BACKEND_COMMANDS.RESTART_APP);
     } catch (e) {
       console.error("Failed to restart application:", e);
     }

@@ -22,6 +22,7 @@ import type {
   SpecialAgents,
   UnitDetail,
 } from "../../types/lane";
+import { newestVersion } from "../../utils/agreement-versions";
 import { takesEffectLabel } from "../../utils/definition-window";
 import { agreementsForBridgingAgent } from "../../utils/init_script";
 import { formatFeePercent } from "../../utils/fees";
@@ -47,6 +48,8 @@ import "./lane-wizard/lane-wizard";
 
 import "../identicon/identicon-component";
 import { UiMode, showDeveloperFeatures } from "../../services/ui-mode";
+
+export const EMPTY_VALUE = "\u2014";
 
 /** An agreement a definition names. Its enforced and upcoming versions are kept under
  * `${owner}:${slot}`, where the owner is a lane ID or "global". */
@@ -307,21 +310,16 @@ export class AdminPage extends LiveLitElement {
     try {
       // Fallback to direct service call (avoids reading agreements signal in async context)
       const res = await agreementService.getAgreement(agreementId);
-      this.enforcedAgreements.set(key, res?.smart_agreement || { title: "—" });
-      const mostRecentVersion = res?.other_versions?.[res?.other_versions?.length - 1];
-      if (mostRecentVersion?.id != agreementId) {
-        this.upcomingAgreements.set(key, mostRecentVersion || { title: "—" });
-      } else {
-        // The enforced agreement IS the latest version — there is no upcoming
-        // one. Set the "—" sentinel so the cell shows "—" instead of hanging on
-        // "Loading…" forever (the render treats an unset entry as still loading).
-        this.upcomingAgreements.set(key, { title: "—" } as any);
-      }
+      this.enforcedAgreements.set(key, res?.smart_agreement || { title: EMPTY_VALUE });
+      const newest = newestVersion<SmartAgreement>(res);
+      this.upcomingAgreements.set(
+        key,
+        newest.id === agreementId ? ({ title: EMPTY_VALUE } as any) : newest
+      );
     } catch (e) {
       console.error(`Error fetching agreement ${agreementId} for ${key}:`, e);
-      // Set a fallback value so it doesn't keep showing "Loading..."
-      this.enforcedAgreements.set(key, { title: "—" } as any);
-      this.upcomingAgreements.set(key, { title: "—" } as any);
+      this.enforcedAgreements.set(key, { title: EMPTY_VALUE } as any);
+      this.upcomingAgreements.set(key, { title: EMPTY_VALUE } as any);
     }
   }
 
@@ -483,7 +481,7 @@ export class AdminPage extends LiveLitElement {
       <div class="tool-subsection tool-agent-inline">
         ${labelSpan}
         <span class="tool-agent-inline-value"
-          >${pubkeys[0] ? this.renderAgent(pubkeys[0]) : "—"}</span
+          >${pubkeys[0] ? this.renderAgent(pubkeys[0]) : EMPTY_VALUE}</span
         >
       </div>
     `;
@@ -602,12 +600,12 @@ export class AdminPage extends LiveLitElement {
         </td>
         <td>
           ${!id
-            ? "—"
+            ? EMPTY_VALUE
             : upcoming === undefined
               ? getCopy("loading")
               : upcoming.id
                 ? this.renderAgreementChip(upcoming.id, upcoming.title)
-                : "—"}
+                : EMPTY_VALUE}
         </td>
       </tr>
     `;
@@ -739,8 +737,8 @@ export class AdminPage extends LiveLitElement {
   /** Theme color row: swatch + hex when value is a #rgb / #rrggbb / #rrggbbaa string. */
   private vnThemeColorDisplay(theme: string | null | undefined): TemplateResult {
     const t = (theme ?? "").trim();
-    if (!t || t === "—") {
-      return html`<span>—</span>`;
+    if (!t || t === EMPTY_VALUE) {
+      return html`<span>${EMPTY_VALUE}</span>`;
     }
     if (/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/.test(t)) {
       return html`
@@ -1122,11 +1120,11 @@ export class AdminPage extends LiveLitElement {
                 <div class="tool-info-block">
                   <div class="info-item">
                     <strong>${getCopy("name")}:</strong>
-                    <span>${lane.basic_properties.name || "—"}</span>
+                    <span>${lane.basic_properties.name || EMPTY_VALUE}</span>
                   </div>
                   <div class="info-item">
                     <strong>${getCopy("short-code")}:</strong>
-                    <span>${lane.basic_properties.abbreviation || "—"}</span>
+                    <span>${lane.basic_properties.abbreviation || EMPTY_VALUE}</span>
                   </div>
                   ${lane.definition?.definition_hash
                     ? html`
@@ -1173,7 +1171,7 @@ export class AdminPage extends LiveLitElement {
                         ? html`<a target="_blank" rel="noopener noreferrer" href=${webAddressHref}
                             >${lane.basic_properties.url}</a
                           >`
-                        : lane.basic_properties.url?.trim() || "—"}</span
+                        : lane.basic_properties.url?.trim() || EMPTY_VALUE}</span
                     >
                   </div>
                   <div class="info-item">
@@ -1199,7 +1197,7 @@ export class AdminPage extends LiveLitElement {
               <div class="tool-info-block">
                 <div class="info-item">
                   <strong>${getCopy("description")}:</strong>
-                  <span>${lane.basic_properties.description || "—"}</span>
+                  <span>${lane.basic_properties.description || EMPTY_VALUE}</span>
                 </div>
               </div>
             </div>

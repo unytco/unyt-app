@@ -1,5 +1,5 @@
 import { AppClient } from "@holochain/client";
-import { LitElement, css, html } from "lit";
+import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { getCopy } from "../../../copy/copy";
 import { connectionService } from "../../../services";
@@ -7,45 +7,50 @@ import { UnytStore } from "../../../services/client/signal-store/store";
 import { migrationModeService } from "../../../services/migration-mode-service";
 import { codeTemplateService } from "../../../services/components/code-template-service";
 import { transactionService } from "../../../services/components/transaction-service";
+import { agreementHasRun, type AgreementPrefill } from "../../../services/deep-link-agreement";
 import { customStyles } from "../../../styles/custom-css";
 import { sharedStyles } from "../../../styles/global-css";
-import { SmartAgreement } from "../../../types/agreement";
+import type { EARole, InputRule, SmartAgreement } from "../../../types/agreement";
 import { CodeTemplate } from "../../../types/templates";
-import type { AmountUnitData, CreateParkedLinkInput } from "../../../types/transactions";
+import type { CreateParkedLinkInput } from "../../../types/transactions";
 import { Transaction, TransactionType } from "../../../types/transactions";
+import {
+  AGENT_KEY_INPUTS,
+  inputField,
+  inputType,
+  isInvoiceInput,
+  providedBy,
+  type InputField,
+} from "../../../utils/agreement-inputs";
 import {
   checkAvailableInteractions,
   shouldShowInteractionModal,
   type AvailableInteraction,
 } from "../../../utils/agreement-interactions";
-import { describeThrown, extractErrorMessage } from "../../../utils/formatters";
+import { isDecimalText } from "../../../utils/decimal-text";
+import { addDecimalStrings, describeThrown, extractErrorMessage } from "../../../utils/formatters";
 import { isDetailsVariant } from "../../../utils/transaction-helpers";
 import { KeyboardSubmitController } from "../../../utils/keyboard-submit-controller";
+import { LinkSubmitGuard } from "../../../utils/link-submit-guard";
 import { isSpend, roleLinkType } from "../../../utils/role-link-type";
+import { isHolochainAgentKey } from "../../../utils/validation";
 import "../../dropdowns/select-contact";
 import type { SelectContact } from "../../dropdowns/select-contact";
 import { fireAndForget } from "../../../utils/fire-and-forget";
 import "../../dropdowns/select-unit";
 import "../../inputs/amount-input";
 import "../../inputs/multi-amount-unit-input";
+import type { AmountRow } from "../../inputs/multi-amount-unit-input";
 import "../grouped-parked-dropdown";
 import "../shared/interaction-basic-info";
 import "../shared/interaction-fixed-values";
+import "../shared/link-agent-key";
+import { renderLinkFormNotice } from "../shared/link-form-notice";
 import "./runtime-error-interaction-modal";
 
 export interface ActOnData {
   agreement: SmartAgreement;
-  role?:
-    | {
-        ct_role_id: string;
-        description: string;
-        display_name: string;
-        qualification: Record<string, any>;
-      }
-    | string
-    | null;
-  allocation?: string;
-  [key: string]: any;
+  role?: EARole | string | null;
 }
 
 const ENABLED_SUBMIT = '[slot="footer"] sl-button[variant="primary"]:not([disabled])';
@@ -55,18 +60,21 @@ export class ActOnAgreement extends LitElement {
   @property({ type: Object }) client: AppClient | null = null;
   @property({ type: Boolean }) isOpen: boolean = false;
   @property() unytStore: UnytStore | null = null;
+  /** Set in place of `currentActOn` to open the form on a link's agreement and role. The form
+   * clears it when it closes. */
+  @property({ attribute: false }) prefill: AgreementPrefill | null = null;
   @state() private currentActOn: ActOnData | null = null;
   @state() private currentInteraction: Transaction | null = null;
+  /** The role's inputs as their fields hold them, by input rule name. */
+  @state() private inputs: Map<string, string | boolean> = new Map();
   @state() private isSubmitting = false;
   @state() private toastMessage: [string, string] | null = null;
-  @state() private receiver: string | null = null;
-  @state() private return_address: string | null = null;
   @state() private receiverSaved: boolean = false;
   @state() private returnAddressSaved: boolean = false;
   @state() private receiverFound: boolean = true;
   @state() private returnAddressFound: boolean = true;
-  @state() private spenderAmounts: AmountUnitData[] = [];
-  @state() private invoiceAmounts: AmountUnitData[] = [];
+  @state() private spenderAmounts: AmountRow[] = [];
+  @state() private invoiceAmounts: AmountRow[] = [];
   @state() private codeTemplate: CodeTemplate | null = null;
   @state() private codeTemplateUnreadable: string | null = null;
   @state() private readingCodeTemplate = false;
@@ -75,26 +83,35 @@ export class ActOnAgreement extends LitElement {
   @state() private runtimeErrorMessage: string = "";
   @state() private availableInteractions: AvailableInteraction[] = [];
   private codeTemplateReads = 0;
+  /** The link's inputs and amounts wait for the code template, which says which field each takes. */
+  private linkToFill: AgreementPrefill | null = null;
+  private lookUpReceiver = false;
 
   private _keyboard = new KeyboardSubmitController(this, {
-    isActive: () => this.isOpen && this.codeTemplate !== null,
-    // Enter presses Submit, so it does nothing while Submit is disabled.
-    onSubmit: () => {
-      if (this.shadowRoot?.querySelector(ENABLED_SUBMIT)) void this.handleSubmit();
-    },
+    isActive: () => this.isOpen && this.codeTemplate !== null && !this.fromLink,
+    onSubmit: () => this.submitIfEnabled(),
   });
+
+  private guard = new LinkSubmitGuard(this, () => this.submitIfEnabled());
+
+  private get fromLink(): boolean {
+    return this.prefill !== null;
+  }
 
   private _contactSavedHandler = (e: Event) => {
     const pubkey = (e as CustomEvent<{ pubkey?: string }>).detail?.pubkey?.trim();
     if (!pubkey || !this.isOpen) return;
-    if (this.return_address?.trim() === pubkey) this.returnAddressSaved = true;
-    if (pubkey !== this.receiver) {
+    if (this.keyInput("return_address")?.trim() === pubkey) {
+      this.returnAddressSaved = true;
+      return;
+    }
+    if (pubkey !== this.keyInput("receiver")) {
       const picker = this.renderRoot.querySelector<SelectContact>("select-contact#contact-address");
       if (!picker) return;
-      this.receiver = pubkey;
+      this.setInput("receiver", pubkey);
       this.receiverFound = false;
       fireAndForget(
-        picker.selectSaved(pubkey, () => this.isOpen && this.receiver === pubkey),
+        picker.selectSaved(pubkey, () => this.isOpen && this.keyInput("receiver") === pubkey),
         "look up saved receiver"
       );
     }
@@ -112,6 +129,12 @@ export class ActOnAgreement extends LitElement {
   }
 
   override willUpdate(changedProperties: Map<string, any>) {
+    if (changedProperties.has("prefill") && this.prefill) {
+      this.openLink(this.prefill);
+    } else if (changedProperties.has("currentActOn")) {
+      this.clearInputs();
+    }
+
     const previous: ActOnData | null | undefined = changedProperties.get("currentActOn");
     const templateChanged =
       changedProperties.has("currentActOn") &&
@@ -123,11 +146,102 @@ export class ActOnAgreement extends LitElement {
       void this.readCodeTemplate();
     }
 
+    if (this.codeTemplate && this.linkToFill) {
+      this.fillFromLink(this.codeTemplate, this.linkToFill);
+      this.linkToFill = null;
+    }
+    // The guard's second counts from when the person can see the filled form.
+    if (changedProperties.has("isOpen") && this.isOpen && this.fromLink && !this.linkToFill) {
+      this.guard.start();
+    }
+
     if (changedProperties.has("currentInteraction")) {
       const transactions =
         this.currentInteraction?.details?.GroupedParked?.attached_transactions || [];
       this.selectedTransactions = [...transactions];
     }
+  }
+
+  override updated() {
+    if (!this.lookUpReceiver) return;
+    const picker = this.renderRoot.querySelector<SelectContact>("select-contact#contact-address");
+    const key = this.keyInput("receiver");
+    if (!picker || !key) return;
+    this.lookUpReceiver = false;
+    // The picker's first update clears a selection made before it.
+    const lookUp = picker.updateComplete.then(() =>
+      this.keyInput("receiver") === key ? picker.select(key) : undefined
+    );
+    fireAndForget(lookUp, "look up the receiver a link gave");
+  }
+
+  private openLink(prefill: AgreementPrefill) {
+    this.currentActOn = { agreement: prefill.agreement, role: prefill.role };
+    this.currentInteraction = null;
+    this.showRuntimeErrorModal = false;
+    this.clearInputs();
+    this.spenderAmounts = [];
+    this.invoiceAmounts = [];
+    this.linkToFill = prefill;
+    this.guard.stop();
+  }
+
+  private fillFromLink(codeTemplate: CodeTemplate, { rows, inputs }: AgreementPrefill) {
+    this.inputs = new Map(
+      [...inputs].map(([name, value]) => [name, fieldText(value, this.fieldOf(name))])
+    );
+    if (this.inputs.has("receiver")) {
+      this.lookUpReceiver = true;
+      this.receiverFound = false;
+    }
+    const roleId = this.roleId();
+    const spends = roleId !== undefined && isSpend(roleLinkType(codeTemplate, roleId));
+    const amountRows = rows.map(
+      ({ amount, unit, price }): AmountRow => ({
+        amount,
+        unit,
+        type: spends ? "debit" : "credit",
+        ...(price ? { price } : {}),
+      })
+    );
+    if (spends) this.spenderAmounts = amountRows;
+    else this.invoiceAmounts = amountRows;
+    if (this.isOpen) this.guard.start();
+  }
+
+  private clearInputs() {
+    this.inputs = new Map();
+    this.lookUpReceiver = false;
+    this.receiverSaved = false;
+    this.returnAddressSaved = false;
+    this.receiverFound = true;
+    this.returnAddressFound = true;
+  }
+
+  private setInput(name: string, value: string | boolean | null) {
+    const inputs = new Map(this.inputs);
+    if (value === null) inputs.delete(name);
+    else inputs.set(name, value);
+    this.inputs = inputs;
+  }
+
+  private keyInput(name: string): string | null {
+    const value = this.inputs.get(name);
+    return typeof value === "string" ? value : null;
+  }
+
+  private linkKey(name: string): string | undefined {
+    const value = this.prefill?.inputs.get(name);
+    return typeof value === "string" &&
+      isHolochainAgentKey(value) &&
+      this.inputs.get(name) === value
+      ? value
+      : undefined;
+  }
+
+  private fieldOf(name: string): InputField {
+    if (AGENT_KEY_INPUTS.has(name)) return "string";
+    return inputField(inputType(this.currentActOn?.agreement, this.codeTemplate, name));
   }
 
   private async readCodeTemplate() {
@@ -157,7 +271,11 @@ export class ActOnAgreement extends LitElement {
     await this.readCodeTemplate();
     if (!this.codeTemplate) return;
     await this.updateComplete;
-    const next = ["form sl-input", ENABLED_SUBMIT, "form"]
+    // A link's form opens with the focus off Submit.
+    const order = this.fromLink
+      ? ["form sl-input", "form"]
+      : ["form sl-input", ENABLED_SUBMIT, "form"];
+    const next = order
       .map(selector => this.shadowRoot?.querySelector<HTMLElement>(selector))
       .find(Boolean);
     next?.focus();
@@ -168,17 +286,20 @@ export class ActOnAgreement extends LitElement {
     return typeof role === "string" ? role : role?.ct_role_id;
   }
 
-  private formInputs(codeTemplate: CodeTemplate, roleId: string | undefined): any[] {
-    const inputs = (this.currentActOn?.agreement?.input_rules || []).filter(
-      (input: any) =>
-        input.instruction?.ProvidedBy === roleId ||
-        ((input.instruction === "ExecutorProvided" ||
-          input.instruction === "ExecutorProvidedPerLink") &&
+  private formInputs(codeTemplate: CodeTemplate, roleId: string | undefined): InputRule[] {
+    const inputs = (this.currentActOn?.agreement?.input_rules || []).filter(input => {
+      // The zome sends the unit variants `ExecutorProvided` and `ExecutorProvidedPerLink` as bare
+      // strings, which the declared type leaves out.
+      const instruction: unknown = input.instruction;
+      return (
+        providedBy(input) === roleId ||
+        ((instruction === "ExecutorProvided" || instruction === "ExecutorProvidedPerLink") &&
           roleId === "executor")
-    );
+      );
+    });
     if (roleId === undefined || !isSpend(roleLinkType(codeTemplate, roleId))) return inputs;
     // The DNA derives a spend role's `<role>_allocations` input from the spend's amount.
-    return inputs.filter((input: any) => input.name !== `${roleId}_allocations`);
+    return inputs.filter(input => input.name !== `${roleId}_allocations`);
   }
 
   private handleSelectionChanged(e: CustomEvent) {
@@ -195,22 +316,53 @@ export class ActOnAgreement extends LitElement {
     return sendsSelection && this.selectedTransactions.length === 0;
   }
 
-  private inputType(codeTemplate: CodeTemplate | null, inputName: string): string {
-    const rule: any = this.currentActOn?.agreement?.input_rules?.find(
-      input => input.name === inputName
-    );
-    // The DNA takes a per link input as an object from link action hash to value, whatever
-    // the signature says each value is.
-    if (rule?.instruction === "ExecutorProvidedPerLink") return "object";
-    const signature = codeTemplate?.runtime_input_signature?.properties;
-    const inputDef =
-      signature?.["consumed_inputs"]?.properties?.[inputName] ??
-      signature?.["inputs"]?.properties?.[inputName];
-    // An aggregate execution collects an array of each input, one item per link.
-    if (codeTemplate?.aggregate_execution && inputDef?.type === "array") {
-      return inputDef.items?.type || "string";
+  /** Enter and the link guard stand in for a press on Submit, so neither acts while Submit is
+   * disabled. */
+  private submitIfEnabled() {
+    if (this.shadowRoot?.querySelector(ENABLED_SUBMIT)) void this.handleSubmit();
+  }
+
+  private onSubmitClick = () => {
+    if (this.fromLink) this.guard.onClick();
+    else void this.handleSubmit();
+  };
+
+  private onSubmitKeydown = (e: KeyboardEvent) => {
+    if (this.fromLink) this.guard.onKeydown(e);
+  };
+
+  /** Built from entries, so an input named `__proto__` stays an own key of the payload. */
+  private inputPayload(codeTemplate: CodeTemplate, roleId: string): Record<string, unknown> {
+    const entries: [string, unknown][] = [];
+    for (const { name } of this.formInputs(codeTemplate, roleId)) {
+      if (isInvoiceInput(name)) continue;
+      const value = this.inputs.get(name);
+      if (this.fieldOf(name) === "boolean") entries.push([name, value === true]);
+      else if (typeof value === "string") entries.push([name, this.typedValue(value, name)]);
     }
-    return inputDef?.type || "string";
+    return Object.fromEntries(entries);
+  }
+
+  private typedValue(text: string, name: string): unknown {
+    const field = this.fieldOf(name);
+    if (field === "json") return this.parseJsonInput(text, name);
+    if (field !== "number") return text;
+    const value = parseFloat(text);
+    if (!Number.isFinite(value)) {
+      throw new Error(
+        `${getCopy("invalid-number-format")} ${name}: "${text}" ${getCopy("not-valid-number")}`
+      );
+    }
+    return value;
+  }
+
+  /** Reads the status afresh, since an earlier answer is cached. Only a one-time agreement can
+   * say it ran. */
+  private async hasRun(codeTemplate: CodeTemplate, agreementId: string): Promise<boolean> {
+    if (!codeTemplate.one_time_run) return false;
+    transactionService.invalidateTransactionCache(agreementId);
+    const { status } = await transactionService.getStatus(agreementId);
+    return agreementHasRun(status);
   }
 
   async handleSubmit() {
@@ -219,83 +371,64 @@ export class ActOnAgreement extends LitElement {
     const actOn = this.currentActOn;
     if (this.isSubmitting || !codeTemplate || !actOn?.agreement || this.nothingSelected()) return;
     if (migrationModeService.guardAction()) return;
-    console.log("handleSubmit", this.currentActOn);
     this.isSubmitting = true;
+    // The dialog can close while a submit waits, which clears what it shows.
+    const fromLink = this.fromLink;
+    const interaction = this.currentInteraction;
+    const selected = this.selectedTransactions;
+    const roleId = this.roleId();
     try {
-      const roleId = this.roleId();
       if (!roleId) {
         throw new Error(getCopy("role-id-required"));
       }
-
-      const inputPayload: Record<string, any> = {};
-      this.formInputs(codeTemplate, roleId).forEach((input: any) => {
-        if (this.currentActOn?.[input.name] !== undefined) {
-          inputPayload[input.name] = this.currentActOn[input.name];
-        }
-      });
-
-      for (const [inputName, value] of Object.entries(inputPayload)) {
-        const inputType = this.inputType(codeTemplate, inputName);
-
-        if (inputType === "object" || inputType === "array" || inputType === "any") {
-          inputPayload[inputName] = this.parseJsonInput(value, inputName);
-        } else if (inputType === "number") {
-          const numValue = parseFloat(value);
-          if (isNaN(numValue)) {
-            throw new Error(
-              `${getCopy("invalid-number-format")} ${inputName}: "${value}" ${getCopy("not-valid-number")}`
-            );
-          }
-          inputPayload[inputName] = numValue;
-        }
-      }
-
-      console.log("Processed input payload with parsed JSON:", inputPayload);
-
-      if (this.receiver) {
-        inputPayload["receiver"] = this.receiver;
-      }
-      if (this.return_address) {
-        inputPayload["return_address"] = this.return_address;
-      }
-
-      console.log("roleId", roleId);
+      const inputPayload = this.inputPayload(codeTemplate, roleId);
+      const amount = this.buildAmountObject();
       const executor =
-        (this.currentActOn?.agreement?.executor_rules as { AuthorizedExecutor?: any })
-          ?.AuthorizedExecutor || connectionService.client?.myPubKey;
+        (actOn.agreement.executor_rules as { AuthorizedExecutor?: any })?.AuthorizedExecutor ||
+        connectionService.client?.myPubKey;
 
-      console.log("executor", executor);
+      // A link only parks. It never runs the agreement.
+      const runsAgreement = roleId === "executor" && !fromLink;
 
       // CUSTOM: to support rideshare lanes
       if (
-        this.currentInteraction?.tx_type === "GroupedParked" &&
-        isDetailsVariant(this.currentInteraction.details, "GroupedParked") &&
-        this.currentInteraction.details.GroupedParked.required_action ===
-          "AcceptPayingParkedInvoice"
+        !fromLink &&
+        interaction?.tx_type === "GroupedParked" &&
+        isDetailsVariant(interaction.details, "GroupedParked") &&
+        interaction.details.GroupedParked.required_action === "AcceptPayingParkedInvoice"
       ) {
-        await transactionService.acceptPayingParkedInvoice(this.selectedTransactions, inputPayload);
-      } else if (roleId == "executor") {
-        const amountObject = this.buildAmountObject();
-        console.log("inputPayload", inputPayload);
+        await transactionService.acceptPayingParkedInvoice(selected, inputPayload);
+      } else if (runsAgreement) {
         await transactionService.executeRave(
           actOn.agreement.id,
           inputPayload,
-          this.selectedTransactions,
-          amountObject || undefined
+          selected,
+          amount || undefined
         );
       } else {
         const declared = roleLinkType(codeTemplate, roleId);
+        if (isSpend(declared) && !amount) {
+          throw new Error(getCopy("spend-amount-required"));
+        }
+        let ran: boolean;
+        try {
+          ran = await this.hasRun(codeTemplate, actOn.agreement.id);
+        } catch (error) {
+          this.toastMessage = [getCopy("agreement-run-check-failed"), describeThrown(error)];
+          return;
+        }
+        if (ran) {
+          const message = getCopy("agreement-already-ran");
+          this.toastMessage = [message, message];
+          return;
+        }
 
         if (isSpend(declared)) {
-          const amount = this.buildAmountObject();
-          if (!amount) {
-            throw new Error(getCopy("spend-amount-required"));
-          }
           await transactionService.createParkedSpend(
             actOn.agreement.id,
             executor || null,
             roleId,
-            amount,
+            amount!,
             inputPayload
           );
         } else {
@@ -306,7 +439,7 @@ export class ActOnAgreement extends LitElement {
               ParkedData: [
                 {
                   ct_role_id: roleId,
-                  amount: this.buildAmountObject(),
+                  amount,
                   payload: inputPayload,
                 },
                 // A template with no role list takes any role, and the executor files it
@@ -337,19 +470,10 @@ export class ActOnAgreement extends LitElement {
       );
     } catch (error: any) {
       const extracted = extractErrorMessage(error);
-      console.log("Extracted error message:", extracted);
 
-      if (shouldShowInteractionModal(error) && this.currentActOn?.agreement && this.client) {
-        const currentRoleId =
-          typeof this.currentActOn.role === "string"
-            ? this.currentActOn.role
-            : this.currentActOn.role?.ct_role_id;
-
-        const interactions = checkAvailableInteractions(
-          this.currentActOn.agreement,
-          this.client,
-          currentRoleId
-        );
+      // A link's check covers only the role it names, so its form never offers another role.
+      if (!fromLink && shouldShowInteractionModal(error) && actOn.agreement && this.client) {
+        const interactions = checkAvailableInteractions(actOn.agreement, this.client, roleId);
 
         if (interactions.length > 0) {
           this.runtimeErrorMessage = (extracted && extracted[0]) || error.message;
@@ -401,6 +525,12 @@ export class ActOnAgreement extends LitElement {
 
       .loading-container {
         gap: var(--sl-spacing-small);
+      }
+
+      .link-form-notice,
+      .older-version-notice {
+        display: block;
+        margin-bottom: 1rem;
       }
 
       form {
@@ -486,12 +616,10 @@ export class ActOnAgreement extends LitElement {
     this.dispatchEvent(new CustomEvent("close-dialog", { bubbles: true, composed: true }));
     this.isOpen = false;
     this.currentActOn = null;
-    this.receiver = null;
-    this.return_address = null;
-    this.receiverSaved = false;
-    this.returnAddressSaved = false;
-    this.receiverFound = true;
-    this.returnAddressFound = true;
+    this.prefill = null;
+    this.linkToFill = null;
+    this.guard.stop();
+    this.clearInputs();
     this.toastMessage = null;
     this.spenderAmounts = [];
     this.invoiceAmounts = [];
@@ -505,18 +633,23 @@ export class ActOnAgreement extends LitElement {
   // The DNA reads a parked spend or invoice as a positive amount, so a row's debit or credit
   // type is not applied.
   private buildAmountObject(): Record<string, string> | null {
-    const totals: Record<string, number> = {};
+    const byUnit = new Map<string, string[]>();
     for (const { amount, unit } of [...this.spenderAmounts, ...this.invoiceAmounts]) {
-      const value = parseFloat(amount);
-      if (!unit || !(value > 0)) continue;
-      const unitIndex = unit.index?.toString() || "0";
-      totals[unitIndex] = (totals[unitIndex] ?? 0) + value;
+      if (!unit || !isPositive(amount)) continue;
+      const unitIndex = String(unit.index ?? 0);
+      byUnit.set(unitIndex, [...(byUnit.get(unitIndex) ?? []), amount]);
     }
-    const entries = Object.entries(totals);
-    if (entries.length > 0) {
-      return Object.fromEntries(entries.map(([unitIndex, total]) => [unitIndex, total.toString()]));
-    }
-    return this.currentActOn?.allocation ? { "0": this.currentActOn.allocation } : null;
+    if (byUnit.size === 0) return null;
+    return Object.fromEntries(
+      [...byUnit].map(([unitIndex, amounts]) => [unitIndex, addDecimalStrings(...amounts)])
+    );
+  }
+
+  /** A row whose amount `buildAmountObject` would leave out though the person typed one. */
+  private holdsUnsendableAmount(): boolean {
+    return [...this.spenderAmounts, ...this.invoiceAmounts].some(
+      ({ amount, unit }) => /[1-9]/.test(amount) && (!unit || !isDecimalText(amount))
+    );
   }
 
   private parseJsonInput(value: string, inputName: string): any {
@@ -537,151 +670,94 @@ export class ActOnAgreement extends LitElement {
     this.isOpen = true;
   }
 
-  renderCustomInput(input: any) {
-    const inputType = this.inputType(this.codeTemplate, input?.name);
+  private onFieldInput(name: string) {
+    return (e: Event) => this.setInput(name, (e.target as HTMLInputElement).value);
+  }
 
-    if (inputType === "string") {
-      return html`
-        <sl-label>${input?.name.replace(/_/g, " ")}</sl-label>
-        <sl-input
-          type=${inputType}
-          name=${input?.name}
-          placeholder="${getCopy("enter")} ${input?.name.replace(/_/g, " ")}"
-          required
-          @sl-input=${(e: any) => {
-            const value = e.target.value;
-            if (this.currentActOn) {
-              this.currentActOn = {
-                ...this.currentActOn,
-                [input?.name]: value,
-              };
-            }
-          }}
-        ></sl-input>
-      `;
-    } else if (inputType === "number") {
-      return html`
-        <sl-form-group label="other">
-          <sl-label>${input?.name.replace(/_/g, " ")}</sl-label>
+  private renderLinkKey(name: string) {
+    const key = this.linkKey(name);
+    return key ? html`<link-agent-key .agentKey=${key}></link-agent-key>` : nothing;
+  }
+
+  renderCustomInput(input: InputRule) {
+    const name = input.name;
+    const label = name.replace(/_/g, " ");
+    const value = this.inputs.get(name);
+    const text = typeof value === "string" ? value : "";
+
+    switch (this.fieldOf(name)) {
+      case "string":
+        return html`
+          <sl-label>${label}</sl-label>
           <sl-input
-            type="number"
-            name=${input?.name}
-            placeholder="${getCopy("enter")} ${input?.name.replace(/_/g, " ")}"
+            type="text"
+            name=${name}
+            .value=${text}
+            placeholder="${getCopy("enter")} ${label}"
             required
-            @sl-input=${(e: any) => {
-              const value = e.target.value;
-              if (this.currentActOn) {
-                this.currentActOn = {
-                  ...this.currentActOn,
-                  [input?.name]: value,
-                };
-              }
-            }}
+            @sl-input=${this.onFieldInput(name)}
           ></sl-input>
-        </sl-form-group>
-      `;
-    } else if (inputType === "boolean") {
-      const currentValue = this.currentActOn?.[input?.name];
-      return html`
-        <div class="boolean-input-group">
-          <sl-label>${input?.name.replace(/_/g, " ")}</sl-label>
-          <div class="button-group">
-            <sl-button
-              variant=${currentValue === true ? "primary" : "default"}
-              ?outline=${currentValue !== true}
-              @click=${() => {
-                if (this.currentActOn) {
-                  this.currentActOn = {
-                    ...this.currentActOn,
-                    [input?.name]: true,
-                  };
-                }
-              }}
-            >
-              True
-            </sl-button>
-            <sl-button
-              variant=${currentValue === false ? "primary" : "default"}
-              ?outline=${currentValue !== false}
-              @click=${() => {
-                if (this.currentActOn) {
-                  this.currentActOn = {
-                    ...this.currentActOn,
-                    [input?.name]: false,
-                  };
-                }
-              }}
-            >
-              False
-            </sl-button>
+          ${this.renderLinkKey(name)}
+        `;
+      case "number":
+        return html`
+          <sl-form-group label="other">
+            <sl-label>${label}</sl-label>
+            <sl-input
+              type="number"
+              name=${name}
+              .value=${text}
+              placeholder="${getCopy("enter")} ${label}"
+              required
+              @sl-input=${this.onFieldInput(name)}
+            ></sl-input>
+          </sl-form-group>
+        `;
+      case "boolean":
+        return html`
+          <div class="boolean-input-group">
+            <sl-label>${label}</sl-label>
+            <div class="button-group">
+              <sl-button
+                variant=${value === true ? "primary" : "default"}
+                ?outline=${value !== true}
+                @click=${() => this.setInput(name, true)}
+              >
+                True
+              </sl-button>
+              <sl-button
+                variant=${value !== true ? "primary" : "default"}
+                ?outline=${value === true}
+                @click=${() => this.setInput(name, false)}
+              >
+                False
+              </sl-button>
+            </div>
           </div>
-        </div>
-      `;
-    } else if (inputType === "object") {
-      return html`
-        <sl-form-group label="other">
-          <sl-label>${input?.name.replace(/_/g, " ")} (${getCopy("json-object")})</sl-label>
-          <sl-input
-            type="text"
-            name=${input?.name}
-            placeholder=${getCopy("enter-json-object-placeholder")}
-            required
-            @sl-input=${(e: any) => {
-              const value = e.target.value;
-              if (this.currentActOn) {
-                this.currentActOn = {
-                  ...this.currentActOn,
-                  [input?.name]: value,
-                };
-              }
-            }}
-          ></sl-input>
-        </sl-form-group>
-      `;
-    } else if (inputType === "array") {
-      return html`
-        <sl-form-group label="other">
-          <sl-label>${input?.name.replace(/_/g, " ")} (${getCopy("json-array")})</sl-label>
-          <sl-input
-            type="text"
-            name=${input?.name}
-            placeholder=${getCopy("enter-json-array-placeholder")}
-            required
-            @sl-input=${(e: any) => {
-              const value = e.target.value;
-              if (this.currentActOn) {
-                this.currentActOn = {
-                  ...this.currentActOn,
-                  [input?.name]: value,
-                };
-              }
-            }}
-          ></sl-input>
-        </sl-form-group>
-      `;
-    }
-    // else if (inputType === "any")
-    else {
-      return html`
-        <sl-form-group label="other">
-          <sl-label>${input?.name.replace(/_/g, " ")} (${getCopy("json-any")})</sl-label>
-          <sl-input
-            type="text"
-            name=${input?.name}
-            placeholder=${getCopy("enter-json-any-placeholder")}
-            required
-            @sl-input=${(e: any) => {
-              const value = e.target.value;
-              if (this.currentActOn) {
-                this.currentActOn = {
-                  ...this.currentActOn,
-                  [input?.name]: value,
-                };
-              }
-            }}
-          ></sl-input>
-        </sl-form-group>
-      `;
+        `;
+      case "json": {
+        const type = inputType(this.currentActOn?.agreement, this.codeTemplate, name);
+        const [kind, placeholder] =
+          type === "object"
+            ? [getCopy("json-object"), getCopy("enter-json-object-placeholder")]
+            : type === "array"
+              ? [getCopy("json-array"), getCopy("enter-json-array-placeholder")]
+              : [getCopy("json-any"), getCopy("enter-json-any-placeholder")];
+        return html`
+          <sl-form-group label="other">
+            <sl-label>${label} (${kind})</sl-label>
+            <sl-textarea
+              name=${name}
+              rows="1"
+              resize="auto"
+              .value=${text}
+              placeholder=${placeholder}
+              required
+              @sl-input=${this.onFieldInput(name)}
+            ></sl-textarea>
+          </sl-form-group>
+        `;
+      }
     }
   }
 
@@ -692,6 +768,7 @@ export class ActOnAgreement extends LitElement {
         .amounts=${this.spenderAmounts}
         visibleSections="debit"
         ?filterOutMeasurementUnits=${true}
+        .fromLink=${this.fromLink}
         label=${getCopy("allocation-amount")}
         addButtonText=${getCopy("add-another-allocation")}
         amountPlaceholder=${getCopy("enter-allocation-amount")}
@@ -703,69 +780,77 @@ export class ActOnAgreement extends LitElement {
     `;
   }
 
-  renderInput(input: any, isAcceptPayingParkedInvoice: boolean) {
+  private renderKeyPicker(name: "receiver" | "return_address") {
+    const isReceiver = name === "receiver";
     return html`
-      ${!isAcceptPayingParkedInvoice
-        ? html`
-            ${input?.name.includes("_allocations_invoice")
-              ? html`
-                  <multi-amount-unit-input
-                    .unytStore=${this.unytStore}
-                    .amounts=${this.invoiceAmounts}
-                    visibleSections="credit"
-                    ?filterOutMeasurementUnits=${true}
-                    label=${getCopy("invoice-amount")}
-                    addButtonText=${getCopy("add-another-invoice-amount")}
-                    amountPlaceholder=${getCopy("enter-optional-invoice-amount")}
-                    ?allowMultiple=${true}
-                    @amounts-change=${(e: CustomEvent) => {
-                      this.invoiceAmounts = e.detail.amounts;
-                    }}
-                  ></multi-amount-unit-input>
-                `
-              : ""}
-          `
-        : ""}
-      ${input?.name == "receiver"
-        ? html`
-            <sl-form-group>
-              <sl-label for="contact-address">${getCopy("contact-address")}</sl-label>
-              <select-contact
-                id="contact-address"
-                .selectedPubkey=${this.receiver}
-                .inlineAdd=${true}
-                ?internalOnly=${true}
-                @contact-selected=${(e: CustomEvent) => {
-                  this.receiver = e.detail.pubkey;
-                  this.receiverFound = e.detail.isFound !== false;
-                  this.receiverSaved = e.detail.isSaved || false;
-                }}
-              ></select-contact>
-            </sl-form-group>
-          `
-        : ""}
-      ${input?.name == "return_address"
-        ? html`
-            <sl-form-group label="return_address">
-              <sl-label>Return Address</sl-label>
-              <select-contact
-                .selectedPubkey=${this.return_address}
-                .inlineAdd=${true}
-                ?internalOnly=${true}
-                @contact-selected=${(e: CustomEvent) => {
-                  this.return_address = e.detail.pubkey;
-                  this.returnAddressFound = e.detail.isFound !== false;
-                  this.returnAddressSaved = e.detail.isSaved || false;
-                }}
-              ></select-contact>
-            </sl-form-group>
-          `
-        : ""}
-      ${!input?.name.includes("receiver") &&
-      !input?.name.includes("return_address") &&
-      !input?.name.includes("_allocations_invoice")
-        ? this.renderCustomInput(input)
-        : ""}
+      <sl-form-group label=${isReceiver ? nothing : "return_address"}>
+        <sl-label for=${isReceiver ? "contact-address" : nothing}>
+          ${isReceiver ? getCopy("contact-address") : "Return Address"}
+        </sl-label>
+        ${isReceiver ? this.renderLinkKey(name) : nothing}
+        <select-contact
+          id=${isReceiver ? "contact-address" : nothing}
+          .selectedPubkey=${this.keyInput(name)}
+          .inlineAdd=${true}
+          ?internalOnly=${true}
+          @contact-selected=${(e: CustomEvent) => {
+            this.setInput(name, e.detail.pubkey);
+            const found = e.detail.isFound !== false;
+            const saved = e.detail.isSaved || false;
+            if (isReceiver) {
+              this.receiverFound = found;
+              this.receiverSaved = saved;
+            } else {
+              this.returnAddressFound = found;
+              this.returnAddressSaved = saved;
+            }
+          }}
+        ></select-contact>
+      </sl-form-group>
+    `;
+  }
+
+  renderInput(input: InputRule, isAcceptPayingParkedInvoice: boolean) {
+    if (isInvoiceInput(input.name)) {
+      return isAcceptPayingParkedInvoice
+        ? nothing
+        : html`
+            <multi-amount-unit-input
+              .unytStore=${this.unytStore}
+              .amounts=${this.invoiceAmounts}
+              visibleSections="credit"
+              ?filterOutMeasurementUnits=${true}
+              .fromLink=${this.fromLink}
+              label=${getCopy("invoice-amount")}
+              addButtonText=${getCopy("add-another-invoice-amount")}
+              amountPlaceholder=${getCopy("enter-optional-invoice-amount")}
+              ?allowMultiple=${true}
+              @amounts-change=${(e: CustomEvent) => {
+                this.invoiceAmounts = e.detail.amounts;
+              }}
+            ></multi-amount-unit-input>
+          `;
+    }
+    if (input.name === "receiver" || input.name === "return_address") {
+      return this.renderKeyPicker(input.name);
+    }
+    return this.renderCustomInput(input);
+  }
+
+  private renderOlderVersionNotice() {
+    const older = this.prefill?.olderVersion;
+    if (!older) return nothing;
+    return html`
+      <sl-alert variant="warning" open class="older-version-notice">
+        <sl-icon slot="icon" library="material" name="history"></sl-icon>
+        <div>${getCopy("agreement-link-older-version")}</div>
+        ${older.codeTemplateChanged
+          ? html`<div>${getCopy("agreement-link-template-changed")}</div>`
+          : nothing}
+        ${older.executorRulesChanged
+          ? html`<div>${getCopy("agreement-link-executor-changed")}</div>`
+          : nothing}
+      </sl-alert>
     `;
   }
 
@@ -774,22 +859,12 @@ export class ActOnAgreement extends LitElement {
     const codeTemplate = this.codeTemplate;
     const formInputs = codeTemplate ? this.formInputs(codeTemplate, roleId) : [];
 
-    const hasReceiverInput = formInputs.some((i: any) => i.name === "receiver");
-    const hasReturnAddressInput = formInputs.some((i: any) => i.name === "return_address");
-    const receiverSavedRequired = hasReceiverInput && this.receiver != null && !this.receiverSaved;
-    const returnAddressSavedRequired =
-      hasReturnAddressInput && this.return_address != null && !this.returnAddressSaved;
-
-    // give default value to boolean inputs to avoid uncontrolled component warning
-    formInputs.forEach((input: any) => {
-      if (
-        this.inputType(codeTemplate, input?.name) === "boolean" &&
-        this.currentActOn &&
-        this.currentActOn[input?.name] === undefined
-      ) {
-        this.currentActOn[input?.name] = false;
-      }
-    });
+    const unsavedKey = (name: string, saved: boolean) =>
+      formInputs.some(input => input.name === name) && this.keyInput(name) !== null && !saved;
+    // A receiver a link gave shows in full beside its field, which stands in for a saved contact.
+    const needsSavedKey =
+      (unsavedKey("receiver", this.receiverSaved) && this.linkKey("receiver") === undefined) ||
+      unsavedKey("return_address", this.returnAddressSaved);
 
     let isAcceptPayingParkedInvoice =
       this.currentInteraction?.tx_type === "GroupedParked" &&
@@ -804,10 +879,8 @@ export class ActOnAgreement extends LitElement {
       isSpend(roleLinkType(codeTemplate, roleId));
     const readingTemplate = this.readingCodeTemplate && this.codeTemplateUnreadable === null;
 
-    const displayName =
-      typeof this.currentActOn?.role === "string"
-        ? this.currentActOn.role
-        : this.currentActOn?.role?.display_name || this.currentActOn?.role;
+    const role = this.currentActOn?.role;
+    const displayName = typeof role === "string" ? role : role?.display_name || role;
     return html`
       <sl-dialog
         ?open=${this.isOpen}
@@ -828,6 +901,7 @@ export class ActOnAgreement extends LitElement {
               ></error-message>
             `
           : ""}
+        ${this.fromLink ? renderLinkFormNotice() : nothing} ${this.renderOlderVersionNotice()}
 
         <!-- Interaction details -->
         ${this.currentInteraction
@@ -874,9 +948,7 @@ export class ActOnAgreement extends LitElement {
           ? html`
               <form tabindex="-1" @submit=${(e: Event) => e.preventDefault()}>
                 ${asksAmount ? this.renderSpendAmount() : ""}
-                ${formInputs.map(
-                  (input: any) => html` ${this.renderInput(input, isAcceptPayingParkedInvoice)} `
-                )}
+                ${formInputs.map(input => this.renderInput(input, isAcceptPayingParkedInvoice))}
                 ${formInputs.length === 0 && !asksAmount
                   ? html`<sl-alert variant="info" open>
                       <sl-icon slot="icon" name="info-circle"></sl-icon>
@@ -911,12 +983,13 @@ export class ActOnAgreement extends LitElement {
             ?disabled=${this.isSubmitting ||
             !codeTemplate ||
             (asksAmount && this.buildAmountObject() === null) ||
+            this.holdsUnsendableAmount() ||
             this.nothingSelected() ||
             !this.receiverFound ||
             !this.returnAddressFound ||
-            receiverSavedRequired ||
-            returnAddressSavedRequired}
-            @click=${this.handleSubmit}
+            needsSavedKey}
+            @click=${this.onSubmitClick}
+            @keydown=${this.onSubmitKeydown}
           >
             <sl-icon slot="prefix" library="material" name="check"></sl-icon>
             ${roleId === "executor" ? getCopy("execute") : getCopy("submit")}
@@ -939,25 +1012,36 @@ export class ActOnAgreement extends LitElement {
         @switch-role=${async (e: CustomEvent) => {
           // Stop propagation to prevent any parent handlers
           e.stopPropagation();
-          // Close the runtime error modal
           this.showRuntimeErrorModal = false;
-          // Update the current role without closing the modal
-          if (this.currentActOn) {
+          // A new `currentActOn` clears the inputs.
+          if (this.currentActOn && !this.fromLink) {
             this.currentActOn = {
               ...this.currentActOn,
               role: e.detail.role,
             };
-            // Clear any existing form data
-            this.receiver = null;
-            this.return_address = null;
             this.spenderAmounts = [];
             this.invoiceAmounts = [];
             this.selectedTransactions = [];
-            // Clear toast message
             this.toastMessage = null;
           }
         }}
       ></runtime-error-interaction-modal>
     `;
+  }
+}
+
+function isPositive(amount: string): boolean {
+  return isDecimalText(amount) && /[1-9]/.test(amount);
+}
+
+/** The link's check has already matched each value to its field's type. */
+function fieldText(value: unknown, field: InputField): string | boolean {
+  switch (field) {
+    case "boolean":
+      return value === true;
+    case "json":
+      return JSON.stringify(value, null, 2);
+    default:
+      return String(value);
   }
 }
