@@ -514,7 +514,7 @@ mod tests {
             "the runtime takes the account key as its hc-auth key"
         );
         let flag: BackupFlag = serde_json::from_slice(
-            &std::fs::read(device.path().join("keystore-backup.json")).unwrap(),
+            &std::fs::read(device.path().join("agent-key-backup.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(AgentPubKey::from(flag.agent_key), agent);

@@ -3,21 +3,26 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use holochain::prelude::AgentPubKey;
+use secrecy::SecretString;
 use tauri::AppHandle;
 use tauri_plugin_fs::FilePath;
+use tauri_plugin_holochain::vec_to_locked;
 
 use crate::command_error::CommandError;
 use crate::keystore_restore::lair_config::for_backup;
 use crate::runtime::boot::identity::{snapshot_keystore, KeystoreFile, AUTH_KEY, LAIR_CONFIG};
+use crate::runtime::boot::lair::locked_passphrase;
 use crate::utils::holochain::try_runtime;
 use crate::utils::owner_only;
 
 pub mod file;
 pub mod flag;
 pub mod manifest;
+mod store;
 
 use flag::{flag_root, write_flag};
 use manifest::{BackupManifest, MANIFEST};
+use store::{OpenFailure, Store};
 
 pub const OLD_FORMAT_HEADER: &[u8; 9] = b"UNYT_KEY1";
 
@@ -26,6 +31,7 @@ pub const OLD_FORMAT_HEADER: &[u8; 9] = b"UNYT_KEY1";
 pub enum ExportOutcome {
     Saved { file_name: String },
     Cancelled,
+    WrongPassphrase,
 }
 
 /// A debug build saves an export here instead of asking, because a smoke test cannot
@@ -56,30 +62,83 @@ fn agent_key_of(
     }
 }
 
-/// The zip adds no encryption: lair already encrypts the store under the unlock
-/// passphrase, which may be empty.
 #[tauri::command]
-pub async fn export_agent_key(app_handle: AppHandle) -> Result<ExportOutcome, CommandError> {
-    let keystore_dir = &crate::runtime::boot::lair::unlocked_keystore()
-        .map_err(CommandError::Keystore)?
-        .dir;
+pub async fn export_agent_key(
+    app_handle: AppHandle,
+    passphrase: SecretString,
+) -> Result<ExportOutcome, CommandError> {
+    let keystore =
+        crate::runtime::boot::lair::unlocked_keystore().map_err(CommandError::Keystore)?;
     let agent_key = current_agent_key(&app_handle).map_err(CommandError::Keystore)?;
-    let proposed_name = format!(
-        "unyt-keystore-backup-{}.zip",
-        chrono::Local::now().format("%Y-%m-%d")
-    );
-    let Some(target) = save_target(&app_handle, &proposed_name) else {
+    tauri::async_runtime::spawn_blocking(move || {
+        export(
+            &keystore.dir,
+            keystore.has_passphrase,
+            &agent_key,
+            &passphrase,
+            |proposed_name, file| save(&app_handle, proposed_name, file),
+            flag_root().as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| CommandError::Failed(format!("The export stopped: {e}")))?
+}
+
+/// The store opens before the save dialog, so a wrong passphrase saves nothing. The key is
+/// marked exportable and the flag written only once the file is saved.
+fn export(
+    holochain_dir: &Path,
+    has_passphrase: bool,
+    agent_key: &AgentPubKey,
+    passphrase: &SecretString,
+    save: impl FnOnce(&str, &[u8]) -> std::io::Result<Option<String>>,
+    flag_root: Option<&Path>,
+) -> Result<ExportOutcome, CommandError> {
+    let backup_passphrase = locked_passphrase(passphrase);
+    let store_passphrase = if has_passphrase {
+        backup_passphrase.clone()
+    } else {
+        vec_to_locked(vec![])
+    };
+    let store = match Store::open(holochain_dir, &store_passphrase) {
+        Ok(store) => store,
+        Err(OpenFailure::WrongPassphrase) => return Ok(ExportOutcome::WrongPassphrase),
+        Err(OpenFailure::Keystore(e)) => return Err(CommandError::Keystore(e)),
+    };
+    let seed = store.seed(agent_key).map_err(CommandError::Keystore)?;
+    let backup = file::write(&seed, agent_key, &backup_passphrase)
+        .map_err(|e| CommandError::Failed(format!("Failed to make the backup: {e}")))?;
+    drop(seed);
+    let proposed_name = file::proposed_name(chrono::Local::now().date_naive());
+    let Some(file_name) = save(&proposed_name, &backup)
+        .map_err(|e| CommandError::Write(format!("Failed to write the backup: {e}")))?
+    else {
         return Ok(ExportOutcome::Cancelled);
     };
-    let zip = keystore_backup_zip(keystore_dir, &agent_key)?;
-    let file_name = file_name(&target).unwrap_or(proposed_name);
-    finish_export(
-        |zip| save(&app_handle, target, zip),
-        &zip,
-        flag_root().as_deref(),
-        &agent_key,
-        file_name,
-    )
+    if let Err(e) = store.set_exportable(agent_key) {
+        tracing::error!(target: "unyt::runtime", "the backup is saved but its key is not marked exportable: {e}");
+    }
+    if let Some(root) = flag_root {
+        if let Err(e) = write_flag(root, agent_key) {
+            tracing::error!(target: "unyt::runtime", "the backup is saved but its flag is not: {e}");
+        }
+    }
+    Ok(ExportOutcome::Saved { file_name })
+}
+
+/// `None` when the dialog is cancelled.
+fn save(
+    app_handle: &AppHandle,
+    proposed_name: &str,
+    file: &[u8],
+) -> std::io::Result<Option<String>> {
+    let Some(target) = save_target(app_handle, proposed_name) else {
+        return Ok(None);
+    };
+    write_target(app_handle, &target, file)?;
+    Ok(Some(
+        file_name(&target).unwrap_or_else(|| proposed_name.to_string()),
+    ))
 }
 
 fn save_target(app_handle: &AppHandle, proposed_name: &str) -> Option<FilePath> {
@@ -93,7 +152,7 @@ fn save_target(app_handle: &AppHandle, proposed_name: &str) -> Option<FilePath> 
         .file()
         .set_title("Export Agent Key")
         .set_file_name(proposed_name)
-        .add_filter("Unyt keystore backup", &["zip"])
+        .add_filter("Unyt agent key backup", &[file::EXTENSION])
         .blocking_save_file()
 }
 
@@ -101,24 +160,6 @@ fn save_path_override(debug_build: bool, value: Option<OsString>) -> Option<Path
     value
         .filter(|value| debug_build && !value.is_empty())
         .map(PathBuf::from)
-}
-
-/// A flag that fails to write is logged and the backup still counts as saved:
-/// `backup_status` then reports from the previous flag.
-fn finish_export(
-    write: impl FnOnce(&[u8]) -> std::io::Result<()>,
-    zip: &[u8],
-    flag_root: Option<&Path>,
-    agent_key: &AgentPubKey,
-    file_name: String,
-) -> Result<ExportOutcome, CommandError> {
-    write(zip).map_err(|e| CommandError::Write(format!("Failed to write the backup: {e}")))?;
-    if let Some(root) = flag_root {
-        if let Err(e) = write_flag(root, agent_key) {
-            tracing::error!(target: "unyt::runtime", "the backup is saved but its flag is not: {e}");
-        }
-    }
-    Ok(ExportOutcome::Saved { file_name })
 }
 
 /// The path of a file the dialog returned. An Android content URI has none.
@@ -131,16 +172,16 @@ fn file_name(target: &FilePath) -> Option<String> {
 }
 
 /// A content URI is written in place, so only a path gets the atomic write.
-fn save(app_handle: &AppHandle, target: FilePath, zip: &[u8]) -> std::io::Result<()> {
-    if let Some(path) = local_path(&target) {
-        return write_owner_only(&path, zip);
+fn write_target(app_handle: &AppHandle, target: &FilePath, file: &[u8]) -> std::io::Result<()> {
+    if let Some(path) = local_path(target) {
+        return write_owner_only(&path, file);
     }
     use tauri_plugin_fs::{FsExt, OpenOptions};
     let mut options = OpenOptions::new();
     options.write(true).create(true).truncate(true);
-    let mut file = app_handle.fs().open(target, options)?;
-    file.write_all(zip)?;
-    file.sync_all()
+    let mut handle = app_handle.fs().open(target.clone(), options)?;
+    handle.write_all(file)?;
+    handle.sync_all()
 }
 
 /// The hc-auth key file stays out: a landing in an authenticated build writes it from
@@ -209,15 +250,118 @@ pub fn quit_app(app_handle: AppHandle) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::flag::{BackupFlag, FLAG_FILE};
     use super::*;
-    use crate::keystore_restore::lair_config::tests::{is_path_field, lair_config};
-    use crate::runtime::boot::identity::{LAIR_STORE, STORE_SIDECARS};
-    use lair_keystore::dependencies::lair_keystore_api::prelude::LairServerConfigInner;
+    use crate::agent_key_backup::file::tests::{key_of, locked};
+    use crate::runtime::boot::identity::LAIR_CONFIG;
+    use holochain_keystore::MetaLairClient;
+    use lair_keystore::dependencies::hc_seed_bundle::PwHashLimits;
+    use lair_keystore::dependencies::lair_keystore_api::in_proc_keystore::InProcKeystore;
+    use lair_keystore::dependencies::lair_keystore_api::prelude::*;
+    use std::sync::Arc;
+
+    pub const PASSPHRASE: &str = "correct horse";
 
     fn agent() -> AgentPubKey {
         AgentPubKey::from_raw_32(vec![1; 32])
+    }
+
+    pub fn secret(text: &str) -> SecretString {
+        SecretString::new(text.to_string())
+    }
+
+    /// A keystore as the app makes it, its lair still running: an exportable device seed and
+    /// an unexportable hc-auth key from `new_sign_keypair_random`.
+    pub async fn running_keystore(dir: &Path, passphrase: &str) -> (MetaLairClient, AgentPubKey) {
+        std::fs::create_dir_all(dir).unwrap();
+        let config = PwHashLimits::Minimum
+            .with_exec(|| LairServerConfigInner::new(dir, locked(passphrase.as_bytes())))
+            .await
+            .unwrap();
+        std::fs::write(dir.join(LAIR_CONFIG), config.to_string()).unwrap();
+        let lair = holochain_keystore::lair_keystore::spawn_lair_keystore_in_proc(
+            &dir.join(LAIR_CONFIG),
+            locked(passphrase.as_bytes()),
+        )
+        .await
+        .unwrap();
+        lair.lair_client()
+            .new_seed("device-seed".into(), None, true)
+            .await
+            .unwrap();
+        let account = lair.new_sign_keypair_random().await.unwrap();
+        (lair, account)
+    }
+
+    /// A lair started over `dir`, with nothing cached from before.
+    pub async fn fresh_lair(dir: &Path, passphrase: &str) -> (InProcKeystore, LairClient) {
+        let config =
+            LairServerConfigInner::from_bytes(&std::fs::read(dir.join(LAIR_CONFIG)).unwrap())
+                .unwrap();
+        let store =
+            lair_keystore::create_sql_pool_factory(&config.store_file, &config.database_salt);
+        let keystore = InProcKeystore::new(Arc::new(config), store, locked(passphrase.as_bytes()))
+            .await
+            .unwrap();
+        let client = keystore.new_client().await.unwrap();
+        (keystore, client)
+    }
+
+    pub async fn seed_entry(client: &LairClient, key: &AgentPubKey) -> (Arc<str>, SeedInfo) {
+        client
+            .list_entries()
+            .await
+            .unwrap()
+            .into_iter()
+            .find_map(|entry| match entry {
+                LairEntryInfo::Seed { tag, seed_info }
+                    if seed_info.ed25519_pub_key[..] == key.get_raw_32()[..] =>
+                {
+                    Some((tag, seed_info))
+                }
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    pub async fn export_by_tag(client: &LairClient, tag: Arc<str>) -> LairResult<()> {
+        let LairEntryInfo::Seed { seed_info, .. } = client.get_entry("device-seed".into()).await?
+        else {
+            panic!("the device seed is not a seed");
+        };
+        let x25519 = seed_info.x25519_pub_key;
+        client
+            .export_seed_by_tag(tag, x25519.clone(), x25519, None)
+            .await
+            .map(|_| ())
+    }
+
+    async fn exportable(dir: &Path, passphrase: &str, key: &AgentPubKey) -> bool {
+        let (_keystore, client) = fresh_lair(dir, passphrase).await;
+        seed_entry(&client, key).await.1.exportable
+    }
+
+    pub async fn backup_key(bytes: &[u8], passphrase: &str) -> AgentPubKey {
+        let seed = file::read(bytes)
+            .unwrap()
+            .unlock(locked(passphrase.as_bytes()))
+            .await
+            .unwrap();
+        let key = key_of(&mut seed.lock().unwrap());
+        key
+    }
+
+    fn account_row(dir: &Path, key: &AgentPubKey) -> Box<[u8]> {
+        let store = Store::open(dir, &locked(PASSPHRASE.as_bytes()))
+            .ok()
+            .unwrap();
+        store.entry(key).unwrap().encode().unwrap()
+    }
+
+    fn saved_flag(root: &Path) -> Option<BackupFlag> {
+        let bytes = std::fs::read(root.join(FLAG_FILE)).ok()?;
+        Some(serde_json::from_slice(&bytes).unwrap())
     }
 
     #[test]
@@ -232,89 +376,151 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_backup_zip_stores_the_keystore_and_names_only_the_account_key_and_no_path() {
-        let home = tempfile::Builder::new().prefix("ana-").tempdir().unwrap();
-        let dir = home
-            .path()
-            .join("co.unyt.unyt-app")
-            .join("1.0")
-            .join("holochain");
-        std::fs::create_dir_all(&dir).unwrap();
-        let config = lair_config(&dir, b"").await.to_string();
-        let keystore = [
-            (LAIR_CONFIG, config.as_str()),
-            (LAIR_STORE, "STORE"),
-            (STORE_SIDECARS[0], "WAL"),
-            (STORE_SIDECARS[1], "SHM"),
-        ];
-        for (name, bytes) in keystore {
-            std::fs::write(dir.join(name), bytes).unwrap();
-        }
-        std::fs::write(dir.join(AUTH_KEY), agent().to_string()).unwrap();
+    async fn an_export_beside_the_running_lair_saves_the_hc_auth_key_and_makes_it_exportable() {
+        let device = tempfile::tempdir().unwrap();
+        let dir = device.path().join("holochain");
+        let (lair, account) = running_keystore(&dir, PASSPHRASE).await;
+        let (tag, _) = seed_entry(&lair.lair_client(), &account).await;
+        assert!(export_by_tag(&lair.lair_client(), tag.clone())
+            .await
+            .is_err());
+        let today = chrono::Local::now().date_naive().format("%Y-%m-%d");
+        let target = device.path().join("saved.unytkey");
 
-        assert!(matches!(
-            keystore_backup_zip(&dir.join("missing"), &agent()),
-            Err(CommandError::Keystore(_))
-        ));
-        let zip = keystore_backup_zip(&dir, &agent()).unwrap();
+        let outcome = tokio::task::block_in_place(|| {
+            export(
+                &dir,
+                true,
+                &account,
+                &secret(PASSPHRASE),
+                |proposed_name, file| {
+                    assert_eq!(proposed_name, format!("unyt-agent-key-v1-{today}.unytkey"));
+                    write_owner_only(&target, file)?;
+                    Ok(Some("saved.unytkey".into()))
+                },
+                Some(device.path()),
+            )
+        });
 
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
-        let mut entries = std::collections::BTreeMap::new();
-        for i in 0..archive.len() {
-            let mut entry = archive.by_index(i).unwrap();
-            assert_eq!(entry.compression(), zip::CompressionMethod::Stored);
-            let mut bytes = Vec::new();
-            std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
-            entries.insert(entry.name().unwrap().into_owned(), bytes);
-        }
-        let manifest: serde_json::Value =
-            serde_json::from_slice(&entries.remove(MANIFEST).unwrap()).unwrap();
         assert_eq!(
-            manifest,
-            serde_json::json!({
-                "format": "unyt-keystore-backup",
-                "version": 1,
-                "agent_key": agent().to_string(),
+            outcome,
+            Ok(ExportOutcome::Saved {
+                file_name: "saved.unytkey".into()
             })
         );
-        let saved = String::from_utf8(entries.remove(LAIR_CONFIG).unwrap()).unwrap();
-        let expected: std::collections::BTreeMap<String, Vec<u8>> = keystore[1..]
-            .iter()
-            .map(|(name, bytes)| (name.to_string(), bytes.as_bytes().to_vec()))
-            .collect();
-        assert_eq!(entries, expected);
-
-        let source = dir.canonicalize().unwrap();
-        for part in source
-            .iter()
-            .chain(dir.iter())
-            .filter_map(|part| part.to_str())
-        {
-            assert!(part.len() < 4 || !saved.contains(part), "{part} in {saved}");
-        }
-        let unchanged = |text: &str| -> Vec<String> {
-            text.lines()
-                .filter(|line| !is_path_field(line))
-                .map(str::to_owned)
-                .collect()
-        };
-        assert_eq!(unchanged(&saved), unchanged(&config));
-        let saved = LairServerConfigInner::from_bytes(saved.as_bytes()).unwrap();
-        assert_eq!(saved.store_file, PathBuf::from("/keystore/store_file"));
-        assert_eq!(saved.pid_file, PathBuf::from("/keystore/pid_file"));
-        let server_key = saved.get_server_pub_key().unwrap();
         assert_eq!(
-            saved.connection_url.as_str(),
-            format!("unix:///keystore/socket?k={server_key}")
+            backup_key(&std::fs::read(&target).unwrap(), PASSPHRASE).await,
+            account
         );
+        assert_eq!(
+            saved_flag(device.path()),
+            Some(BackupFlag {
+                agent_key: account.clone().into()
+            })
+        );
+        let (_keystore, fresh) = fresh_lair(&dir, PASSPHRASE).await;
+        export_by_tag(&fresh, tag).await.unwrap();
+        assert!(
+            signs_as(&lair, &account).await,
+            "the running lair still signs"
+        );
+    }
+
+    async fn signs_as(lair: &MetaLairClient, key: &AgentPubKey) -> bool {
+        let message: Arc<[u8]> = b"signed".to_vec().into();
+        let signature = lair.sign(key.clone(), message.clone()).await.unwrap();
+        let mut raw = [0; 32];
+        raw.copy_from_slice(key.get_raw_32());
+        Ed25519PubKey::from(raw)
+            .verify_detached(Ed25519Signature::from(signature.0), message)
+            .await
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_store_changes_only_once_a_backup_is_saved_and_only_the_first_time() {
+        let device = tempfile::tempdir().unwrap();
+        let dir = device.path().join("holochain");
+        let (_lair, account) = running_keystore(&dir, PASSPHRASE).await;
+        let target = device.path().join("saved.unytkey");
+        let run = |passphrase: &str, save: &dyn Fn(&[u8]) -> std::io::Result<Option<String>>| {
+            tokio::task::block_in_place(|| {
+                export(
+                    &dir,
+                    true,
+                    &account,
+                    &secret(passphrase),
+                    |_, file| save(file),
+                    Some(device.path()),
+                )
+            })
+        };
+        let unchanged = account_row(&dir, &account);
+
+        let outcome = run("wrong horse", &|_| {
+            panic!("a wrong passphrase reaches the save")
+        });
+        assert_eq!(outcome, Ok(ExportOutcome::WrongPassphrase));
+        assert_eq!(run(PASSPHRASE, &|_| Ok(None)), Ok(ExportOutcome::Cancelled));
+        let outcome = run(PASSPHRASE, &|_| Err(std::io::Error::other("disk full")));
+        assert!(matches!(outcome, Err(CommandError::Write(e)) if e.contains("disk full")));
+        assert_eq!(account_row(&dir, &account), unchanged);
+        assert!(!exportable(&dir, PASSPHRASE, &account).await);
+        assert_eq!(saved_flag(device.path()), None);
+
+        let save = |file: &[u8]| write_owner_only(&target, file).map(|()| Some("saved".into()));
+        assert!(matches!(
+            run(PASSPHRASE, &save),
+            Ok(ExportOutcome::Saved { .. })
+        ));
+        let first = std::fs::read(&target).unwrap();
+        let exported = account_row(&dir, &account);
+        assert!(matches!(
+            run(PASSPHRASE, &save),
+            Ok(ExportOutcome::Saved { .. })
+        ));
+        let second = std::fs::read(&target).unwrap();
+
+        assert_eq!(account_row(&dir, &account), exported);
+        assert_ne!(first, second);
+        assert_eq!(backup_key(&first, PASSPHRASE).await, account);
+        assert_eq!(backup_key(&second, PASSPHRASE).await, account);
+        assert!(exportable(&dir, PASSPHRASE, &account).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_keystore_without_a_passphrase_saves_under_the_one_given_even_when_the_flag_fails() {
+        let device = tempfile::tempdir().unwrap();
+        let dir = device.path().join("holochain");
+        let (_lair, account) = running_keystore(&dir, "").await;
+        let target = device.path().join("saved.unytkey");
+        let missing_root = device.path().join("missing");
+
+        let outcome = tokio::task::block_in_place(|| {
+            export(
+                &dir,
+                false,
+                &account,
+                &secret("chosen"),
+                |_, file| write_owner_only(&target, file).map(|()| Some("saved".into())),
+                Some(&missing_root),
+            )
+        });
+
+        assert!(matches!(outcome, Ok(ExportOutcome::Saved { .. })));
+        assert_eq!(
+            backup_key(&std::fs::read(&target).unwrap(), "chosen").await,
+            account
+        );
+        assert!(exportable(&dir, "", &account).await);
+        assert_eq!(saved_flag(&missing_root), None);
     }
 
     #[test]
     fn only_a_debug_build_saves_to_the_path_in_the_environment() {
-        let path = Some(OsString::from("/tmp/backup.zip"));
+        let path = Some(OsString::from("/tmp/backup.unytkey"));
         assert_eq!(
             save_path_override(true, path.clone()),
-            Some(PathBuf::from("/tmp/backup.zip"))
+            Some(PathBuf::from("/tmp/backup.unytkey"))
         );
         assert_eq!(save_path_override(false, path), None, "a release build");
         assert_eq!(save_path_override(true, Some(OsString::new())), None);
@@ -324,8 +530,8 @@ mod tests {
     #[test]
     fn a_failed_write_leaves_the_earlier_file_whole() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("backup.zip");
-        let partial = dir.path().join("backup.zip.partial");
+        let path = dir.path().join("backup.unytkey");
+        let partial = dir.path().join("backup.unytkey.partial");
         std::fs::write(&path, "EARLIER").unwrap();
         std::fs::create_dir(&partial).unwrap();
         assert!(write_owner_only(&path, b"LATER").is_err());
@@ -343,93 +549,27 @@ mod tests {
         }
     }
 
-    fn saved_flag(root: &Path) -> Option<BackupFlag> {
-        let bytes = std::fs::read(root.join(FLAG_FILE)).ok()?;
-        Some(serde_json::from_slice(&bytes).unwrap())
-    }
-
-    #[test]
-    fn the_flag_is_written_before_saved_returns() {
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("backup.zip");
-
-        let outcome = finish_export(
-            |zip| write_owner_only(&target, zip),
-            b"ZIP",
-            Some(dir.path()),
-            &agent(),
-            "backup.zip".to_string(),
-        );
-
-        assert_eq!(
-            outcome,
-            Ok(ExportOutcome::Saved {
-                file_name: "backup.zip".to_string()
-            })
-        );
-        assert_eq!(std::fs::read(&target).unwrap(), b"ZIP");
-        assert_eq!(
-            saved_flag(dir.path()),
-            Some(BackupFlag {
-                agent_key: agent().into()
-            })
-        );
-    }
-
-    #[test]
-    fn a_flag_that_fails_to_write_still_returns_saved() {
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("backup.zip");
-        let missing_root = dir.path().join("missing");
-
-        let outcome = finish_export(
-            |zip| write_owner_only(&target, zip),
-            b"ZIP",
-            Some(&missing_root),
-            &agent(),
-            "backup.zip".to_string(),
-        );
-
-        assert!(matches!(outcome, Ok(ExportOutcome::Saved { .. })));
-        assert_eq!(std::fs::read(&target).unwrap(), b"ZIP");
-        assert_eq!(saved_flag(&missing_root), None);
-    }
-
-    #[test]
-    fn a_backup_that_fails_to_write_is_an_error_and_flags_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let outcome = finish_export(
-            |_| Err(std::io::Error::other("disk full")),
-            b"ZIP",
-            Some(dir.path()),
-            &agent(),
-            "backup.zip".to_string(),
-        );
-        assert!(matches!(outcome, Err(CommandError::Write(e)) if e.contains("disk full")));
-        assert_eq!(saved_flag(dir.path()), None);
-    }
-
     #[test]
     fn only_a_content_uri_is_written_through_plugin_fs() {
         let uri = FilePath::Url(
             tauri::Url::parse(
-                "content://com.android.externalstorage.documents/document/primary%3Abackup.zip",
+                "content://com.android.externalstorage.documents/document/primary%3Abackup.unytkey",
             )
             .unwrap(),
         );
         assert_eq!(local_path(&uri), None);
         assert_eq!(file_name(&uri), None);
 
-        let path = FilePath::Path(PathBuf::from("/home/ana/backup.zip"));
+        let path = FilePath::Path(PathBuf::from("/home/ana/backup.unytkey"));
         assert_eq!(
             local_path(&path),
-            Some(PathBuf::from("/home/ana/backup.zip"))
+            Some(PathBuf::from("/home/ana/backup.unytkey"))
         );
-        assert_eq!(file_name(&path).as_deref(), Some("backup.zip"));
-        let file_url = FilePath::Url(tauri::Url::parse("file:///home/ana/backup.zip").unwrap());
+        assert_eq!(file_name(&path).as_deref(), Some("backup.unytkey"));
+        let file_url = FilePath::Url(tauri::Url::parse("file:///home/ana/backup.unytkey").unwrap());
         assert_eq!(
             local_path(&file_url),
-            Some(PathBuf::from("/home/ana/backup.zip"))
+            Some(PathBuf::from("/home/ana/backup.unytkey"))
         );
     }
 }

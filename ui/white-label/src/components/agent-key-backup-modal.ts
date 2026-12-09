@@ -76,7 +76,7 @@ export class AgentKeyBackupModal extends SignalWatcher(LitElement) {
     this._phase = "saving";
     try {
       const result = await invoke<ExportAgentKeyOutcome>(BACKEND_COMMANDS.EXPORT_AGENT_KEY);
-      if (result.outcome === "cancelled") {
+      if (result.outcome !== "saved") {
         this._phase = "ready";
         return;
       }

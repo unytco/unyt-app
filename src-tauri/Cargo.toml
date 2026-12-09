@@ -122,5 +122,7 @@ semver = { workspace = true }
 
 [dev-dependencies]
 tauri = { version = "2.11", features = ["test"] }
+# Tests build keystores with the runtime's own lair spawn and hc-auth key mint.
+holochain_keystore = "=0.7.1"
 json-patch = "3"
 tokio = { version = "1", features = ["full", "test-util"] }

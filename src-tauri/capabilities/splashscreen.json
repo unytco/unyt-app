@@ -11,6 +11,7 @@
     "allow-get-runtime-status",
     "allow-unlock-lair",
     "allow-export-agent-key",
+    "allow-backup-status",
     "allow-choose-keystore-backup",
     "allow-read-keystore-backup",
     "allow-check-backup-passphrase",

@@ -111,7 +111,10 @@ describe("account-status-view: the old-copy check", () => {
   });
 
   it("Export Agent Key... on copycheck-02 opens the dialog over the card, which saves there and gives focus back", async () => {
-    invokeMock.mockResolvedValue({ outcome: "saved", file_name: "unyt-keystore-backup.zip" });
+    invokeMock.mockResolvedValue({
+      outcome: "saved",
+      file_name: "unyt-agent-key-v1-2026-12-08.unytkey",
+    });
     const el = await mount(check("behind"));
     const modal = inner(el).shadowRoot.querySelector("agent-key-backup-modal");
     const dialog = () => modal.shadowRoot.querySelector("sl-dialog");
@@ -123,7 +126,7 @@ describe("account-status-view: the old-copy check", () => {
     await settle(modal);
     expect(calls("export_agent_key")).toHaveLength(1);
     expect(modal.shadowRoot.querySelector(".success").textContent).toContain(
-      "unyt-keystore-backup.zip"
+      "unyt-agent-key-v1-2026-12-08.unytkey"
     );
 
     dialog().dispatchEvent(new CustomEvent("sl-after-hide"));

@@ -81,8 +81,8 @@ If the app restarts during a join that needs verification in the join dialog, th
 
 | Command | Purpose |
 |---------|---------|
-| `export_agent_key` | Saves the keystore and the account key as a zip where the user picks, then writes the backup flag |
-| `backup_status` | Whether the backup flag names the current account key |
+| `export_agent_key` | Saves the account key as a `.unytkey` file under the passphrase where the user picks, marks the key exportable in lair, then writes the backup flag |
+| `backup_status` | Whether the backup flag names the current account key, and whether the keystore has a passphrase |
 | `choose_keystore_backup`, `read_keystore_backup`, `check_backup_passphrase`, `discard_pending_restore`, `restore_account` | Restore a keystore from a backup at a first start |
 | `retry_account_restore`, `abandon_account_restore`, `join_fresh_after_restore` | Try again and start over on a failed account restore, and join as a new member while the restore waits for a chain |
 | `check_account_again` | Check again and Try again now on the old-copy check |

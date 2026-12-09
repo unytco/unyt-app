@@ -16,7 +16,7 @@ import { footerButton, inFlight, requestClose } from "../../__test-utils__/dialo
 import { settle } from "../../__test-utils__/settle";
 import { getCopy } from "../../copy/copy";
 
-const SAVED = { outcome: "saved", file_name: "unyt-keystore-backup-2026-11-08.zip" };
+const SAVED = { outcome: "saved", file_name: "unyt-agent-key-v1-2026-11-08.unytkey" };
 
 function saveCalls(): unknown[][] {
   return mockInvoke.mock.calls.filter(args => args[0] === BACKEND_COMMANDS.EXPORT_AGENT_KEY);
