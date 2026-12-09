@@ -9,6 +9,9 @@ class BackupPromptService {
 
   hasPassphrase = false;
 
+  /** True while the Export Agent Key dialog is on screen. */
+  readonly shown = new Signal.State(false);
+
   /** A save ends the prompt, and so does a failure that no folder fixes. Then the app asks no
    * more in this run, even when the backend could not record the save or a check was in
    * flight across it. */

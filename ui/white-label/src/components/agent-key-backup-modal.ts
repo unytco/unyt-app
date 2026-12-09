@@ -71,6 +71,7 @@ export class AgentKeyBackupModal extends SignalWatcher(LitElement) {
   }
 
   override updated(changed: PropertyValues) {
+    if (changed.has("_shown")) backupPrompt.shown.set(this._shown);
     if (
       (changed.has("_shown") && this._shown) ||
       (changed.has("_phase") && this._phase === "wrong-passphrase")

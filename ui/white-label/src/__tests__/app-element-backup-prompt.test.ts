@@ -11,6 +11,8 @@ import { networkManager } from "../services/client/network-manager";
 import { tauriBridgeService } from "../services/client/tauri-bridge-service";
 import { RUNTIME_STATUS } from "../types/runtime";
 import { backupPrompt } from "../services/backup-prompt-service";
+import { connectionService } from "../services/client/connection-service";
+import { syncStateService } from "../services/client/sync-state-service";
 
 stubCanvasContext();
 
@@ -43,6 +45,8 @@ beforeEach(() => {
 
 afterEach(() => {
   teardownAppShell();
+  connectionService.unytStore = undefined;
+  backupPrompt.shown.set(false);
   vi.restoreAllMocks();
 });
 
@@ -86,5 +90,38 @@ describe("app-root asks for the backup prompt", () => {
     publish({ status: RUNTIME_STATUS.READY });
     await settle(el);
     expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  it("auto-opens the progenitor's setup wizard only once the prompt's dialog has closed", async () => {
+    const read = (value: unknown) => ({ get: () => value });
+    connectionService.unytStore = {
+      boot: read({
+        isProgenitor: true,
+        appReady: false,
+        hasLocalGlobalDefinition: false,
+        status: { status: RUNTIME_STATUS.STARTING },
+      }),
+      criticalDataPreloaded: read(false),
+      preloadTimedOut: read(false),
+      agentSettings: read(undefined),
+    } as any;
+    syncStateService.state.set({
+      phase: "connected",
+      globalDefinition: null,
+      lastChecked: 0,
+      startedAt: 0,
+    });
+    backupPrompt.required.set(true);
+    backupPrompt.shown.set(true);
+    const el = await mount();
+    expect(el.isWizardOpen).toBe(false);
+
+    backupPrompt.end();
+    await settle(el);
+    expect(el.isWizardOpen).toBe(false);
+
+    backupPrompt.shown.set(false);
+    await settle(el);
+    expect(el.isWizardOpen).toBe(true);
   });
 });
