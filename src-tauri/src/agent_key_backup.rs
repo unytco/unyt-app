@@ -12,6 +12,7 @@ use crate::runtime::boot::identity::{snapshot_keystore, KeystoreFile, AUTH_KEY, 
 use crate::utils::holochain::try_runtime;
 use crate::utils::owner_only;
 
+pub mod file;
 pub mod flag;
 pub mod manifest;
 
