@@ -111,20 +111,28 @@ describe("account-status-view: the old-copy check", () => {
   });
 
   it("Export Agent Key... on copycheck-02 opens the dialog over the card, which saves there and gives focus back", async () => {
-    invokeMock.mockResolvedValue({
-      outcome: "saved",
-      file_name: "unyt-agent-key-v1-2026-12-08.unytkey",
-    });
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === "backup_status"
+        ? { backed_up: false, has_passphrase: true }
+        : { outcome: "saved", file_name: "unyt-agent-key-v1-2026-12-08.unytkey" }
+    );
     const el = await mount(check("behind"));
     const modal = inner(el).shadowRoot.querySelector("agent-key-backup-modal");
     const dialog = () => modal.shadowRoot.querySelector("sl-dialog");
     expect(dialog()).toBeNull();
 
     await press(el, getCopy("export-agent-key-ellipsis"));
+    await settle(modal);
     expect(dialog().getAttribute("label")).toBe(getCopy("export-agent-key-title"));
+    const field = modal.shadowRoot.querySelector("sl-input");
+    field.value = "correct horse";
+    field.dispatchEvent(new CustomEvent("sl-input"));
+    await modal.updateComplete;
     footerButton(modal, getCopy("save-backup")).click();
     await settle(modal);
-    expect(calls("export_agent_key")).toHaveLength(1);
+    expect(calls("export_agent_key")).toEqual([
+      ["export_agent_key", { passphrase: "correct horse" }],
+    ]);
     expect(modal.shadowRoot.querySelector(".success").textContent).toContain(
       "unyt-agent-key-v1-2026-12-08.unytkey"
     );

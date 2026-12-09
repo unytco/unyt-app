@@ -17,12 +17,14 @@ import { settle } from "../../__test-utils__/settle";
 import { getCopy } from "../../copy/copy";
 
 const SAVED = { outcome: "saved", file_name: "unyt-agent-key-v1-2026-11-08.unytkey" };
+const WITH_PASSPHRASE = { backed_up: true, has_passphrase: true };
+const WITHOUT_PASSPHRASE = { backed_up: true, has_passphrase: false };
 
 function saveCalls(): unknown[][] {
   return mockInvoke.mock.calls.filter(args => args[0] === BACKEND_COMMANDS.EXPORT_AGENT_KEY);
 }
 
-function answer(status: { backed_up: boolean }, save: unknown = SAVED) {
+function answer(status: { backed_up: boolean; has_passphrase: boolean }, save: unknown = SAVED) {
   mockInvoke.mockImplementation((cmd: string) => {
     if (cmd === BACKEND_COMMANDS.BACKUP_STATUS) return Promise.resolve(status);
     if (cmd === BACKEND_COMMANDS.EXPORT_AGENT_KEY) return save;
@@ -38,19 +40,20 @@ async function mountModal(): Promise<any> {
 }
 
 /** Opens the modal through the agent-key-export event, which the Export Agent Key menu item emits. */
-async function openFromMenu(): Promise<any> {
+async function openFromMenu(status = WITH_PASSPHRASE, save: unknown = SAVED): Promise<any> {
+  answer(status, save);
   const el = await mountModal();
   // `mockListen` declares no parameters, so its recorded calls type as the empty tuple.
   const subscriptions = mockListen.mock.calls as unknown as [string, () => void][];
   const subscription = subscriptions.find(([event]) => event === "agent-key-export");
   if (!subscription) throw new Error("the modal never subscribed to agent-key-export");
   subscription[1]();
-  await el.updateComplete;
+  await settle(el);
   return el;
 }
 
-async function prompted(): Promise<any> {
-  answer({ backed_up: false });
+async function prompted(hasPassphrase = true): Promise<any> {
+  answer({ backed_up: false, has_passphrase: hasPassphrase });
   const el = await mountModal();
   await backupPrompt.check();
   await el.updateComplete;
@@ -59,15 +62,33 @@ async function prompted(): Promise<any> {
 
 const dialog = (el: any) => el.shadowRoot.querySelector("sl-dialog");
 const body = (el: any) => el.shadowRoot.querySelector(".form").textContent.replace(/\s+/g, " ");
+const fields = (el: any): any[] => [...el.shadowRoot.querySelectorAll("sl-input")];
 const footerLabels = (el: any) =>
   [...el.shadowRoot.querySelectorAll('[slot="footer"] sl-button')].map((b: any) =>
     b.textContent.trim()
   );
+const saveButton = (el: any) => footerButton(el, getCopy("save-backup"));
+const alert = (el: any) => el.shadowRoot.querySelector(".error[role=alert]")?.textContent.trim();
+
+async function type(el: any, ...values: string[]) {
+  values.forEach((value, i) => {
+    const field = fields(el)[i];
+    field.value = value;
+    field.dispatchEvent(new CustomEvent("sl-input"));
+  });
+  await el.updateComplete;
+}
+
+async function save(el: any, label = getCopy("save-backup")) {
+  footerButton(el, label).click();
+  await settle(el);
+}
 
 beforeEach(() => {
   resetTauriMocks();
   setTauriContext(true);
   backupPrompt.required.set(false);
+  backupPrompt.hasPassphrase = false;
   (backupPrompt as any)._ended = false;
 });
 
@@ -78,13 +99,19 @@ afterEach(() => {
 });
 
 describe("Export Agent Key from the menu", () => {
-  it("shows the title, the line and both actions, and Cancel closes it", async () => {
-    const el = await openFromMenu();
+  it("export-01 asks for the passphrase that unlocks Unyt, saves only with one, and Cancel closes it", async () => {
+    const el = await openFromMenu(WITH_PASSPHRASE);
 
     expect(dialog(el).getAttribute("label")).toBe("Export Agent Key");
     expect(dialog(el).classList.contains("required")).toBe(false);
     expect(body(el)).toContain(getCopy("backup-save-privately"));
+    expect(body(el)).toContain(getCopy("backup-passphrase-yours"));
+    expect(fields(el).map(f => f.label)).toEqual([getCopy("passphrase")]);
+    expect(el.shadowRoot.activeElement).toBe(fields(el)[0]);
     expect(footerLabels(el)).toEqual([getCopy("cancel"), getCopy("save-backup")]);
+    expect(saveButton(el).hasAttribute("disabled")).toBe(true);
+    await type(el, "correct horse");
+    expect(saveButton(el).hasAttribute("disabled")).toBe(false);
     expect(requestClose(el, "keyboard").defaultPrevented).toBe(false);
 
     footerButton(el, getCopy("cancel")).click();
@@ -92,22 +119,63 @@ describe("Export Agent Key from the menu", () => {
     expect(dialog(el)).toBeNull();
   });
 
-  it("saves once for two clicks, with no input, and shows the saved file until the X closes it", async () => {
-    answer({ backed_up: true });
-    const call = inFlight<unknown>();
-    mockInvoke.mockImplementation(() => call.promise);
-    const el = await openFromMenu();
+  it("export-04 asks to choose a passphrase twice, and saves only once both fields match", async () => {
+    const el = await openFromMenu(WITHOUT_PASSPHRASE);
 
-    const save = footerButton(el, getCopy("save-backup"));
-    save.click();
-    save.click();
+    expect(body(el)).toContain(getCopy("backup-passphrase-choose"));
+    expect(fields(el).map(f => f.label)).toEqual([
+      getCopy("passphrase"),
+      getCopy("init-confirm-passphrase"),
+    ]);
+    await type(el, "correct horse");
+    expect(saveButton(el).hasAttribute("disabled")).toBe(true);
+    expect(fields(el)[1].helpText).toBe("");
+
+    await type(el, "correct horse", "correct hose");
+    expect(saveButton(el).hasAttribute("disabled")).toBe(true);
+    expect(fields(el)[1].helpText).toBe(getCopy("init-passphrases-mismatch"));
+
+    await type(el, "correct horse", "correct horse");
+    expect(fields(el)[1].helpText).toBe("");
+    await save(el);
+    expect(saveCalls()).toEqual([
+      [BACKEND_COMMANDS.EXPORT_AGENT_KEY, { passphrase: "correct horse" }],
+    ]);
+  });
+
+  it("Enter in the first field of export-04 moves to the second, and Enter there saves", async () => {
+    const el = await openFromMenu(WITHOUT_PASSPHRASE);
+    await type(el, "pass", "pass");
+    // Under happy-dom, Shoelace's focus trap takes focus back off the second field. WebKit keeps it.
+    const focused = vi.spyOn(fields(el)[1], "focus");
+
+    fields(el)[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settle(el);
+    expect(saveCalls()).toHaveLength(0);
+    expect(focused).toHaveBeenCalled();
+
+    fields(el)[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settle(el);
+    expect(saveCalls()).toHaveLength(1);
+  });
+
+  it("saves once for two clicks, and shows the saved file until the X closes it", async () => {
+    const call = inFlight<unknown>();
+    const el = await openFromMenu(WITH_PASSPHRASE, call.promise);
+    await type(el, "correct horse");
+
+    saveButton(el).click();
+    saveButton(el).click();
     await el.updateComplete;
-    expect(footerButton(el, getCopy("save-backup")).hasAttribute("disabled")).toBe(true);
+    expect(saveButton(el).hasAttribute("disabled")).toBe(true);
+    expect(fields(el)[0].disabled).toBe(true);
     expect(requestClose(el, "keyboard").defaultPrevented).toBe(true);
     call.settle(SAVED);
     await settle(el);
 
-    expect(saveCalls()).toEqual([[BACKEND_COMMANDS.EXPORT_AGENT_KEY]]);
+    expect(saveCalls()).toEqual([
+      [BACKEND_COMMANDS.EXPORT_AGENT_KEY, { passphrase: "correct horse" }],
+    ]);
     expect(el.shadowRoot.querySelector(".success[role=status]").textContent).toContain(
       `Saved ${SAVED.file_name}`
     );
@@ -119,36 +187,77 @@ describe("Export Agent Key from the menu", () => {
     expect(dialog(el)).toBeNull();
   });
 
-  it("stays ready when the save dialog is cancelled", async () => {
-    answer({ backed_up: true }, Promise.resolve({ outcome: "cancelled" }));
-    const el = await openFromMenu();
-
-    footerButton(el, getCopy("save-backup")).click();
-    await settle(el);
+  it("stays ready with the passphrase kept when the save dialog is cancelled", async () => {
+    const el = await openFromMenu(WITH_PASSPHRASE, Promise.resolve({ outcome: "cancelled" }));
+    await type(el, "correct horse");
+    await save(el);
 
     expect(footerLabels(el)).toEqual([getCopy("cancel"), getCopy("save-backup")]);
     expect(el.shadowRoot.querySelector(".error, .success")).toBeNull();
+    expect(fields(el)[0].value).toBe("correct horse");
   });
 
-  it("says a failed save was not saved, offers Try again, and keeps the backend's reason out of view", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    answer({ backed_up: true }, Promise.reject({ kind: "write", message: "EACCES: /readonly" }));
-    const el = await openFromMenu();
-
-    footerButton(el, getCopy("save-backup")).click();
-    await settle(el);
-
-    expect(el.shadowRoot.querySelector(".error[role=alert]").textContent).toContain(
-      getCopy("backup-not-saved")
+  it("export-05 says a wrong passphrase, clears it, and waits for another", async () => {
+    const el = await openFromMenu(
+      WITH_PASSPHRASE,
+      Promise.resolve({ outcome: "wrong_passphrase" })
     );
+    await type(el, "wrong");
+    await save(el);
+
+    expect(alert(el)).toBe(getCopy("wrong-passphrase"));
+    expect(fields(el)[0].value).toBe("");
+    expect(fields(el)[0].classList.contains("invalid")).toBe(true);
+    expect(el.shadowRoot.activeElement).toBe(fields(el)[0]);
+    expect(footerLabels(el)).toEqual([getCopy("cancel"), getCopy("save-backup")]);
+    expect(saveButton(el).hasAttribute("disabled")).toBe(true);
+
+    mockInvoke.mockResolvedValueOnce(SAVED);
+    await type(el, "right");
+    await save(el);
+    expect(saveCalls().slice(-1)[0]).toEqual([
+      BACKEND_COMMANDS.EXPORT_AGENT_KEY,
+      { passphrase: "right" },
+    ]);
+    expect(el.shadowRoot.querySelector(".success")).not.toBeNull();
+  });
+
+  it("export-03 says a failed save was not saved, and Try again saves with the same passphrase", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const el = await openFromMenu(
+      WITHOUT_PASSPHRASE,
+      Promise.reject({ kind: "write", message: "EACCES: /readonly" })
+    );
+    await type(el, "chosen", "chosen");
+    await save(el);
+
+    expect(alert(el)).toBe(getCopy("backup-not-saved"));
     expect(body(el)).not.toContain("EACCES");
     expect(footerLabels(el)).toEqual([getCopy("cancel"), getCopy("try-again-ellipsis")]);
+
+    mockInvoke.mockResolvedValueOnce(SAVED);
+    await save(el, getCopy("try-again-ellipsis"));
+    expect(saveCalls().map(call => call[1])).toEqual([
+      { passphrase: "chosen" },
+      { passphrase: "chosen" },
+    ]);
+  });
+
+  it("says the backup is not made when the dialog cannot read the keystore's status", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockInvoke.mockRejectedValue("no account key");
+    const el = await mountModal();
+    await el.open();
+    await settle(el);
+
+    expect(alert(el)).toBe(getCopy("backup-not-made"));
+    expect(footerLabels(el)).toEqual([]);
   });
 });
 
 describe("the backup prompt", () => {
   it("opens nothing while this account is backed up", async () => {
-    answer({ backed_up: true });
+    answer(WITH_PASSPHRASE);
     const el = await mountModal();
     await backupPrompt.check();
     await el.updateComplete;
@@ -156,33 +265,43 @@ describe("the backup prompt", () => {
     expect(dialog(el)).toBeNull();
   });
 
-  it("opens required: no Cancel, no X, and neither Escape, the overlay nor the X closes it", async () => {
-    const el = await prompted();
+  it.each([
+    [true, "backup-passphrase-yours", 1],
+    [false, "backup-passphrase-choose", 2],
+  ])(
+    "opens required on the form the keystore needs (has_passphrase %s): no Cancel, no X, and nothing closes it",
+    async (hasPassphrase, line, fieldCount) => {
+      const el = await prompted(hasPassphrase);
 
-    expect(dialog(el).classList.contains("required")).toBe(true);
-    expect(footerLabels(el)).toEqual([getCopy("save-backup")]);
-    for (const source of ["keyboard", "overlay", "close-button"]) {
-      expect(requestClose(el, source).defaultPrevented).toBe(true);
+      expect(dialog(el).classList.contains("required")).toBe(true);
+      expect(body(el)).toContain(getCopy(line));
+      expect(fields(el)).toHaveLength(fieldCount);
+      expect(footerLabels(el)).toEqual([getCopy("save-backup")]);
+      for (const source of ["keyboard", "overlay", "close-button"]) {
+        expect(requestClose(el, source).defaultPrevented).toBe(true);
+      }
+      dialog(el).dispatchEvent(new CustomEvent("sl-after-hide"));
+      await el.updateComplete;
+      expect(dialog(el)).not.toBeNull();
     }
-    dialog(el).dispatchEvent(new CustomEvent("sl-after-hide"));
-    await el.updateComplete;
-    expect(dialog(el)).not.toBeNull();
-  });
+  );
 
-  it("stays required after a cancelled or failed save", async () => {
+  it("stays required after a cancelled save, a wrong passphrase or a failed write", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const el = await prompted();
 
-    for (const save of [
+    for (const outcome of [
       Promise.resolve({ outcome: "cancelled" }),
+      Promise.resolve({ outcome: "wrong_passphrase" }),
       Promise.reject({ kind: "write", message: "no space" }),
     ]) {
-      mockInvoke.mockReturnValueOnce(save);
-      footerButton(el, footerLabels(el)[0]!).click();
-      await settle(el);
+      await type(el, "pass");
+      mockInvoke.mockReturnValueOnce(outcome);
+      await save(el);
       expect(dialog(el).classList.contains("required")).toBe(true);
       expect(requestClose(el, "keyboard").defaultPrevented).toBe(true);
     }
+    expect(footerLabels(el)).toEqual([getCopy("try-again-ellipsis")]);
   });
 
   it("ends with a save, which neither a check in flight nor a later check reopens", async () => {
@@ -192,11 +311,11 @@ describe("the backup prompt", () => {
     const late = backupPrompt.check();
 
     mockInvoke.mockResolvedValueOnce(SAVED);
-    footerButton(el, getCopy("save-backup")).click();
-    await settle(el);
-    status.settle({ backed_up: false });
+    await type(el, "pass");
+    await save(el);
+    status.settle({ backed_up: false, has_passphrase: true });
     await late;
-    answer({ backed_up: false });
+    answer({ backed_up: false, has_passphrase: true });
     await backupPrompt.check();
     await el.updateComplete;
 
@@ -211,16 +330,14 @@ describe("the backup prompt", () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       const el = await prompted();
 
+      await type(el, "pass");
       mockInvoke.mockRejectedValueOnce(error);
-      footerButton(el, getCopy("save-backup")).click();
-      await settle(el);
-      answer({ backed_up: false });
+      await save(el);
+      answer({ backed_up: false, has_passphrase: true });
       await backupPrompt.check();
       await el.updateComplete;
 
-      expect(el.shadowRoot.querySelector(".error[role=alert]").textContent).toContain(
-        getCopy("backup-not-made")
-      );
+      expect(alert(el)).toBe(getCopy("backup-not-made"));
       expect(footerLabels(el)).toEqual([]);
       expect(dialog(el).classList.contains("required")).toBe(false);
       expect(requestClose(el, "close-button").defaultPrevented).toBe(false);

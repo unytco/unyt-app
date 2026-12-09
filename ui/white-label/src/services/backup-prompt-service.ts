@@ -7,6 +7,8 @@ class BackupPromptService {
   /** True while this account has no backup, from a check until the prompt ends. */
   readonly required = new Signal.State(false);
 
+  hasPassphrase = false;
+
   /** A save ends the prompt, and so does a failure that no folder fixes. Then the app asks no
    * more in this run, even when the backend could not record the save or a check was in
    * flight across it. */
@@ -25,6 +27,7 @@ class BackupPromptService {
       return;
     }
     if (this._ended || status.backed_up) return;
+    this.hasPassphrase = status.has_passphrase;
     this.required.set(true);
   }
 
