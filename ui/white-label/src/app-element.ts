@@ -445,9 +445,12 @@ export class AppRoot extends SignalWatcher(LitElement) {
     }
 
     // Auto-open the progenitor's global-init wizard once this agent's OWN store confirms
-    // it has no global definition to create (see shouldAutoOpenGlobalWizard).
+    // it has no global definition to create (see shouldAutoOpenGlobalWizard). Its overlay
+    // would cover the backup prompt, so it waits until that dialog has closed.
     const sync = syncStateService.state.get();
     if (
+      !backupPrompt.required.get() &&
+      !backupPrompt.shown.get() &&
       shouldAutoOpenGlobalWizard({
         isProgenitor: !!this.isProgenitor,
         appReady: !!this.boot?.appReady,

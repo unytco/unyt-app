@@ -15,6 +15,7 @@ use zeroize::Zeroize;
 
 pub struct UnlockedKeystore {
     pub dir: PathBuf,
+    pub has_passphrase: bool,
 }
 
 static UNLOCKED_KEYSTORE: OnceLock<UnlockedKeystore> = OnceLock::new();
@@ -133,6 +134,10 @@ pub enum Start {
     Restore,
 }
 
+fn has_passphrase(password: Option<&SecretString>) -> bool {
+    password.is_some_and(|password| !password.expose_secret().is_empty())
+}
+
 pub fn locked_passphrase(password: &SecretString) -> SharedLockedArray {
     let mut bytes = password.expose_secret().as_bytes().to_vec();
     let locked = vec_to_locked(bytes.clone());
@@ -156,6 +161,7 @@ pub async fn boot_conductor(
 
     let keystore = UnlockedKeystore {
         dir: holochain_dir.clone(),
+        has_passphrase: has_passphrase(password.as_ref()),
     };
 
     let app_net_cfg = network_config();
@@ -325,8 +331,19 @@ fn is_lair_passphrase_failure(msg: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{delete_staged_import_seed, is_lair_passphrase_failure, start_failure, Start};
+    use super::{
+        delete_staged_import_seed, has_passphrase, is_lair_passphrase_failure, start_failure, Start,
+    };
     use crate::runtime::status::EnvRuntimeStatus;
+    use secrecy::SecretString;
+
+    #[test]
+    fn only_a_passphrase_with_text_counts_as_one() {
+        let secret = |text: &str| SecretString::new(text.to_string());
+        assert!(!has_passphrase(None));
+        assert!(!has_passphrase(Some(&secret(""))));
+        assert!(has_passphrase(Some(&secret("correct horse"))));
+    }
 
     #[test]
     fn a_staged_import_seed_is_deleted_before_unlock() {

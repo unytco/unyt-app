@@ -40,7 +40,6 @@ pub const LAIR_STORE: &str = "store_file";
 /// only. Absent in open/unauthenticated mode, where the agent key derives from the
 /// device seed, so it is carried when present but is NOT required for a prior to qualify.
 pub const AUTH_KEY: &str = "hc-auth-agent-key";
-/// sqlcipher WAL/SHM sidecars — part of the store snapshot when present.
 pub const STORE_SIDECARS: [&str; 2] = ["store_file-wal", "store_file-shm"];
 /// Staging name for the config: written fully, synced, then renamed to
 /// [`LAIR_CONFIG`] so the guard file APPEARS atomically — a crash mid-write must
@@ -238,23 +237,6 @@ fn version_key(name: &str) -> Vec<u64> {
 
 pub type KeystoreFile = (&'static str, Vec<u8>);
 
-/// The keystore files in `holochain_dir`, read while lair may be writing them.
-///
-/// Lair holds its store open in SQLite WAL mode. One read can pair a store from
-/// before a checkpoint with a WAL restarted after it, which loses or corrupts what
-/// the checkpoint moved into the store. Two reads that agree are the files at one
-/// instant, which SQLite opens as it opens a store after a crash.
-pub fn snapshot_keystore(holochain_dir: &Path) -> Result<Vec<KeystoreFile>, String> {
-    read_until_stable(|| {
-        read_keystore(holochain_dir).map_err(|e| {
-            format!(
-                "Failed to read the keystore in {}: {e}",
-                holochain_dir.display()
-            )
-        })
-    })
-}
-
 /// The keystore files in `holochain_dir`, [`LAIR_CONFIG`] first.
 fn read_keystore(holochain_dir: &Path) -> std::io::Result<Vec<KeystoreFile>> {
     let mut files = vec![
@@ -269,24 +251,6 @@ fn read_keystore(holochain_dir: &Path) -> std::io::Result<Vec<KeystoreFile>> {
         }
     }
     Ok(files)
-}
-
-fn read_until_stable<T: PartialEq>(
-    mut read: impl FnMut() -> Result<T, String>,
-) -> Result<T, String> {
-    const READS: usize = 6;
-    let mut last = read();
-    for _ in 1..READS {
-        let current = read();
-        if matches!((&last, &current), (Ok(a), Ok(b)) if a == b) {
-            return current;
-        }
-        last = current;
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    last.and(Err(
-        "The keystore kept changing while it was read. Try again.".to_string(),
-    ))
 }
 
 #[cfg(test)]
@@ -612,22 +576,5 @@ mod tests {
         assert!(!dest.join(LAIR_CONFIG).exists());
         assert!(!dest.join(LAIR_CONFIG_INCOMING).exists());
         assert!(!dest.join(AUTH_KEY).exists());
-    }
-
-    #[test]
-    fn a_read_that_changes_or_fails_is_read_again_until_two_agree() {
-        let mut reads = [Ok(1), Err("locked".to_string()), Ok(2), Ok(3), Ok(3)].into_iter();
-        assert_eq!(read_until_stable(|| reads.next().unwrap()), Ok(3));
-    }
-
-    #[test]
-    fn a_keystore_that_never_settles_is_not_snapshotted() {
-        let mut n = 0;
-        let err = read_until_stable(|| {
-            n += 1;
-            Ok(n)
-        })
-        .unwrap_err();
-        assert!(err.contains("kept changing"), "unexpected: {err}");
     }
 }

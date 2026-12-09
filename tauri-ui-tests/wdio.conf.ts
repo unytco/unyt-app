@@ -119,6 +119,8 @@ export const config: WebdriverIO.Config = {
       UNYT_BYPASS_PASSWORD: process.env.UNYT_BYPASS_PASSWORD || "ui-test",
       // The build bakes no joining service, so open network mode; a URL here replaces it.
       UNYT_JOINING_SERVICE_URL: process.env.UNYT_JOINING_SERVICE_URL || "",
+      // Export Agent Key saves here with no native save dialog, which a test cannot drive.
+      UNYT_BACKUP_SAVE_PATH: path.join(sandboxHome, "agent-key.unytkey"),
       WASM_LOG: process.env.WASM_LOG || "warn",
       RUST_LOG: process.env.RUST_LOG || "warn,webview=info",
     });

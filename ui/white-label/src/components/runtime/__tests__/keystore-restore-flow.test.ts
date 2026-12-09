@@ -8,9 +8,8 @@ import "../keystore-restore-flow";
 
 type Answer = unknown | ((args?: any) => unknown);
 
-const FILE = "unyt-keystore-backup-2026-11-08.zip";
-const WITH_PASSPHRASE = { outcome: "accepted", needs_passphrase: true };
-const WITHOUT_PASSPHRASE = { outcome: "accepted", needs_passphrase: false };
+const FILE = "unyt-agent-key-v1-2026-11-08.unytkey";
+const ACCEPTED = { outcome: "accepted" };
 
 function answer(answers: Record<string, Answer>) {
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
@@ -51,7 +50,7 @@ async function click(el: any, label: string) {
 async function mount(answers: Record<string, Answer>) {
   answer({
     choose_keystore_backup: { outcome: "chosen", file_name: FILE },
-    read_keystore_backup: WITH_PASSPHRASE,
+    read_keystore_backup: ACCEPTED,
     check_backup_passphrase: { outcome: "accepted" },
     discard_pending_restore: null,
     restore_account: null,
@@ -111,7 +110,7 @@ describe("keystore-restore-flow: choosing the file", () => {
     expect(el.shadowRoot.querySelector(".spinner")).toBeTruthy();
     expect(button(el, getCopy("back")).disabled).toBe(true);
 
-    read(WITH_PASSPHRASE);
+    read(ACCEPTED);
     await settle(el);
     expect(text(el)).toContain(getCopy("backup-passphrase-prompt"));
   });
@@ -141,14 +140,14 @@ describe("keystore-restore-flow: choosing the file", () => {
     let reads = 0;
     const { el } = await mount({
       read_keystore_backup: () =>
-        ++reads === 1 ? Promise.reject("io error") : Promise.resolve(WITHOUT_PASSPHRASE),
+        ++reads === 1 ? Promise.reject("io error") : Promise.resolve(ACCEPTED),
     });
     await click(el, getCopy("choose-file"));
     expect(text(el)).toContain(getCopy("backup-unreadable"));
 
     await click(el, getCopy("choose-another-file"));
     expect(calls("choose_keystore_backup")).toHaveLength(2);
-    expect(text(el)).toContain(getCopy("uninstall-unyt-on-old-device"));
+    expect(text(el)).toContain(getCopy("backup-passphrase-prompt"));
   });
 
   it("a picker that fails says so on restore-03, with no file named", async () => {
@@ -182,8 +181,13 @@ describe("keystore-restore-flow: the passphrase", () => {
     return mounted;
   }
 
-  it("restore-04 waits for a passphrase, sends it, and moves to restore-06", async () => {
+  it("restore-04 asks for the passphrase of the backup, sends it, and moves to restore-06", async () => {
     const { el } = await atPassphrase();
+    const input = el.shadowRoot.querySelector("input[type=password]") as HTMLInputElement;
+    expect(text(el)).toContain(getCopy("backup-passphrase-prompt"));
+    expect(el.shadowRoot.getElementById(input.getAttribute("aria-describedby")!).textContent).toBe(
+      "Unyt on this device unlocks with it."
+    );
     expect(button(el, getCopy("continue")).disabled).toBe(true);
 
     await enterPassphrase(el, "correct horse");
@@ -229,8 +233,16 @@ describe("keystore-restore-flow: the passphrase", () => {
     expect(text(el)).toContain(getCopy("backup-refused-damaged"));
   });
 
-  it("Back from restore-04 discards the backup and returns to restore-01", async () => {
-    const { el } = await atPassphrase();
+  it.each([
+    ["restore-04", false],
+    ["restore-05", true],
+  ])("Back from %s discards the backup and returns to restore-01", async (_, wrong) => {
+    const { el } = await atPassphrase({ check_backup_passphrase: { outcome: "wrong_passphrase" } });
+    if (wrong) {
+      await enterPassphrase(el, "wrong");
+      await click(el, getCopy("continue"));
+      expect(text(el)).toContain(getCopy("wrong-passphrase"));
+    }
     await click(el, getCopy("back"));
 
     expect(calls("discard_pending_restore")).toHaveLength(1);
@@ -242,10 +254,8 @@ describe("keystore-restore-flow: the old device and the landing", () => {
   async function atOldDevice(answers: Record<string, Answer> = {}) {
     const mounted = await mount(answers);
     await click(mounted.el, getCopy("choose-file"));
-    if (mounted.el.shadowRoot.querySelector("input[type=password]")) {
-      await enterPassphrase(mounted.el, "pass");
-      await click(mounted.el, getCopy("continue"));
-    }
+    await enterPassphrase(mounted.el, "pass");
+    await click(mounted.el, getCopy("continue"));
     return mounted;
   }
 
@@ -256,20 +266,12 @@ describe("keystore-restore-flow: the old device and the landing", () => {
     await el.updateComplete;
   }
 
-  it("Back from restore-06 keeps a backup with a passphrase and returns to restore-04", async () => {
+  it("Back from restore-06 keeps the backup and returns to restore-04", async () => {
     const { el } = await atOldDevice();
     await click(el, getCopy("back"));
 
     expect(text(el)).toContain(getCopy("backup-passphrase-prompt"));
     expect(calls("discard_pending_restore")).toHaveLength(0);
-  });
-
-  it("Back from restore-06 discards a backup without a passphrase and returns to restore-01", async () => {
-    const { el } = await atOldDevice({ read_keystore_backup: WITHOUT_PASSPHRASE });
-    await click(el, getCopy("back"));
-
-    expect(calls("discard_pending_restore")).toHaveLength(1);
-    expect(button(el, getCopy("choose-file"))).toBeTruthy();
   });
 
   it("Restore account waits for I have done it, then rejoins the network while the auth server has not answered", async () => {

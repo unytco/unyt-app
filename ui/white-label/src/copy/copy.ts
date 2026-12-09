@@ -10129,6 +10129,34 @@ export const copy: Copy = {
     "tr-TR": "Dosyayı bu cihazda değil, özel bir yerde saklayın.",
     "nl-NL": "Bewaar het bestand op een privéplek, niet op dit apparaat.",
   },
+  "backup-passphrase-yours": {
+    "en-US": "Enter the passphrase that unlocks Unyt. The backup opens with it.",
+    "ru-RU":
+      "Введите парольную фразу, которой вы разблокируете Unyt. Резервная копия откроется с ней.",
+    "it-IT": "Inserisci la passphrase che sblocca Unyt. Il backup si apre con essa.",
+    "fr-FR": "Saisissez la phrase secrète qui déverrouille Unyt. La sauvegarde s'ouvre avec elle.",
+    "de-DE":
+      "Geben Sie die Passphrase ein, mit der Sie Unyt entsperren. Die Sicherung öffnet sich damit.",
+    "es-ES":
+      "Introduzca la frase de contraseña que desbloquea Unyt. La copia de seguridad se abre con ella.",
+    "tr-TR": "Unyt'in kilidini açan parola ifadesini girin. Yedek bununla açılır.",
+    "nl-NL": "Voer de wachtzin in waarmee u Unyt ontgrendelt. De back-up opent ermee.",
+  },
+  "backup-passphrase-choose": {
+    "en-US": "Choose a passphrase for the backup. You need it to restore your account.",
+    "ru-RU":
+      "Придумайте парольную фразу для резервной копии. Она понадобится, чтобы восстановить аккаунт.",
+    "it-IT": "Scegli una passphrase per il backup. Ti servirà per ripristinare il tuo account.",
+    "fr-FR":
+      "Choisissez une phrase secrète pour la sauvegarde. Vous en aurez besoin pour restaurer votre compte.",
+    "de-DE":
+      "Wählen Sie eine Passphrase für die Sicherung. Sie brauchen sie, um Ihr Konto wiederherzustellen.",
+    "es-ES":
+      "Elija una frase de contraseña para la copia de seguridad. La necesitará para restaurar su cuenta.",
+    "tr-TR":
+      "Yedek için bir parola ifadesi seçin. Hesabınızı geri yüklemek için buna ihtiyacınız olacak.",
+    "nl-NL": "Kies een wachtzin voor de back-up. U hebt die nodig om uw account te herstellen.",
+  },
   "save-backup": {
     "en-US": "Save backup…",
     "ru-RU": "Сохранить резервную копию…",
@@ -10251,14 +10279,24 @@ export const copy: Copy = {
     "nl-NL": "Unyt kon dit bestand niet lezen.",
   },
   "backup-passphrase-prompt": {
-    "en-US": "Enter the passphrase from your old device:",
-    "ru-RU": "Введите парольную фразу со старого устройства:",
-    "it-IT": "Inserisci la passphrase del tuo vecchio dispositivo:",
-    "fr-FR": "Saisissez la phrase secrète de votre ancien appareil :",
-    "de-DE": "Geben Sie die Passphrase Ihres alten Geräts ein:",
-    "es-ES": "Introduzca la frase de contraseña de su dispositivo anterior:",
-    "tr-TR": "Eski cihazınızdaki parola ifadesini girin:",
-    "nl-NL": "Voer de wachtzin van uw oude apparaat in:",
+    "en-US": "Enter the passphrase of this backup:",
+    "ru-RU": "Введите парольную фразу этой резервной копии:",
+    "it-IT": "Inserisci la passphrase di questo backup:",
+    "fr-FR": "Saisissez la phrase secrète de cette sauvegarde :",
+    "de-DE": "Geben Sie die Passphrase dieser Sicherung ein:",
+    "es-ES": "Introduzca la frase de contraseña de esta copia de seguridad:",
+    "tr-TR": "Bu yedeğin parola ifadesini girin:",
+    "nl-NL": "Voer de wachtzin van deze back-up in:",
+  },
+  "backup-passphrase-unlocks": {
+    "en-US": "Unyt on this device unlocks with it.",
+    "ru-RU": "С ней Unyt будет разблокироваться на этом устройстве.",
+    "it-IT": "Con questa passphrase si sblocca Unyt su questo dispositivo.",
+    "fr-FR": "Unyt se déverrouille avec elle sur cet appareil.",
+    "de-DE": "Unyt wird auf diesem Gerät damit entsperrt.",
+    "es-ES": "Unyt se desbloquea con ella en este dispositivo.",
+    "tr-TR": "Unyt'in bu cihazdaki kilidi bununla açılır.",
+    "nl-NL": "Unyt op dit apparaat wordt ermee ontgrendeld.",
   },
   passphrase: {
     "en-US": "Passphrase",

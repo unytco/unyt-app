@@ -38,7 +38,6 @@ export class KeystoreRestoreFlow extends LitElement {
   @state() private _passphrase = "";
   @state() private _oldDeviceUninstalled = false;
   @state() private _busy = false;
-  private _needsPassphrase = false;
 
   @query("[data-focus]") private _focusTarget?: HTMLElement;
 
@@ -89,11 +88,8 @@ export class KeystoreRestoreFlow extends LitElement {
       this._screen = { name: "refused", says: REFUSALS[read.reason] ?? unreadable };
       return;
     }
-    this._needsPassphrase = read.needs_passphrase;
     this._oldDeviceUninstalled = false;
-    this._screen = read.needs_passphrase
-      ? { name: "passphrase", wrong: false }
-      : { name: "old-device" };
+    this._screen = { name: "passphrase", wrong: false };
   }
 
   private async _checkPassphrase() {
@@ -137,11 +133,7 @@ export class KeystoreRestoreFlow extends LitElement {
   }
 
   private _backFromOldDevice() {
-    if (this._needsPassphrase) {
-      this._screen = { name: "passphrase", wrong: false };
-    } else {
-      void this._backToChoose();
-    }
+    this._screen = { name: "passphrase", wrong: false };
   }
 
   private async _startOver() {
@@ -221,13 +213,16 @@ export class KeystoreRestoreFlow extends LitElement {
             autocomplete="off"
             aria-labelledby="passphrase-prompt"
             aria-invalid=${screen.wrong ? "true" : "false"}
-            aria-describedby=${screen.wrong ? "restore-error" : nothing}
+            aria-describedby=${screen.wrong
+              ? "passphrase-unlocks restore-error"
+              : "passphrase-unlocks"}
             placeholder=${getCopy("passphrase")}
             .value=${this._passphrase}
             ?disabled=${this._busy}
             @input=${(e: InputEvent) => (this._passphrase = (e.target as HTMLInputElement).value)}
             @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this._checkPassphrase()}
           />
+          <p class="note" id="passphrase-unlocks">${getCopy("backup-passphrase-unlocks")}</p>
           ${screen.wrong
             ? html`<div class="error-feedback" id="restore-error" role="alert">
                 ${getCopy("wrong-passphrase")}
@@ -318,6 +313,10 @@ export class KeystoreRestoreFlow extends LitElement {
         line-height: 1.4;
         text-align: center;
         color: var(--init-text-color);
+      }
+
+      .password-prompt > p.note {
+        font-size: 14px;
       }
 
       .password-prompt input:focus-visible {

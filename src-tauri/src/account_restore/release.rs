@@ -57,7 +57,7 @@ struct Roles {
 
 #[derive(Deserialize)]
 struct Role {
-    #[serde(deserialize_with = "crate::agent_key_backup::manifest::b64_hash")]
+    #[serde(deserialize_with = "crate::utils::holochain::b64_hash")]
     dna_hash: DnaHashB64,
     dna_modifiers: Modifiers,
 }

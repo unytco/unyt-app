@@ -87,7 +87,6 @@ tokio = { version = "1", features = ["full"] }
 base64 = "0.22"
 secrecy = { version = "0.8", features = ["serde"] }
 zeroize = { version = "1.8", features = ["derive"] }
-zip = { version = "=9.9.0", default-features = false }
 sha2 = "0.10"
 # Must match the lair_keystore version and features holochain_keystore uses.
 lair_keystore = { version = "=0.7.1", default-features = false, features = [
@@ -122,5 +121,7 @@ semver = { workspace = true }
 
 [dev-dependencies]
 tauri = { version = "2.11", features = ["test"] }
+# Tests build keystores with the runtime's own lair spawn and hc-auth key mint.
+holochain_keystore = "=0.7.1"
 json-patch = "3"
 tokio = { version = "1", features = ["full", "test-util"] }

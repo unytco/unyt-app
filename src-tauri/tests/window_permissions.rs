@@ -7,6 +7,7 @@ const SPLASH_COMMANDS: &[&str] = &[
     "get_runtime_status",
     "unlock_lair",
     "export_agent_key",
+    "backup_status",
     "choose_keystore_backup",
     "read_keystore_backup",
     "check_backup_passphrase",

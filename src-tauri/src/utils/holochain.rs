@@ -19,6 +19,19 @@ pub fn try_runtime(app_handle: &AppHandle) -> Result<tauri_plugin_holochain::Run
         .map_err(|e| format!("Holochain runtime not initialized: {e:?}"))
 }
 
+/// A hash from its `uhC...` string. serde_json hands `HoloHashB64` the string's bytes
+/// instead, which never decode.
+pub fn b64_hash<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: std::str::FromStr,
+    T::Err: std::fmt::Debug,
+{
+    let text = String::deserialize(deserializer)?;
+    text.parse()
+        .map_err(|e| serde::de::Error::custom(format!("{e:?}")))
+}
+
 pub fn happ_bundle() -> AppBundle {
     try_happ_bundle().expect("Failed to decode unyt happ")
 }

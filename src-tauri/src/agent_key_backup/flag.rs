@@ -6,19 +6,20 @@ use tauri::AppHandle;
 
 use super::{current_agent_key, write_owner_only};
 
-pub(super) const FLAG_FILE: &str = "keystore-backup.json";
+pub(super) const FLAG_FILE: &str = "agent-key-backup.json";
 
 /// The account key of the last saved or restored backup. It lives at the app root, above
 /// every version line, so it outlives an update to a new version line.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct BackupFlag {
-    #[serde(deserialize_with = "super::manifest::b64_hash")]
+    #[serde(deserialize_with = "crate::utils::holochain::b64_hash")]
     pub agent_key: AgentPubKeyB64,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct BackupStatus {
     backed_up: bool,
+    has_passphrase: bool,
 }
 
 /// Where the flag lives, or `None` when this run keeps none: the mock runtime, and a
@@ -69,7 +70,12 @@ pub async fn backup_status(app_handle: AppHandle) -> Result<BackupStatus, String
         Some(app_root) => backed_up(&app_root, &current_agent_key(&app_handle)?),
         None => true,
     };
-    Ok(BackupStatus { backed_up })
+    let has_passphrase = crate::runtime::boot::lair::unlocked_keystore()
+        .is_ok_and(|keystore| keystore.has_passphrase);
+    Ok(BackupStatus {
+        backed_up,
+        has_passphrase,
+    })
 }
 
 #[cfg(test)]
@@ -87,8 +93,12 @@ mod tests {
         std::fs::write(dir.path().join(FLAG_FILE), "{").unwrap();
         assert!(!backed_up(dir.path(), &key(1)), "a flag that does not read");
         assert_eq!(
-            serde_json::to_value(BackupStatus { backed_up: false }).unwrap(),
-            serde_json::json!({ "backed_up": false })
+            serde_json::to_value(BackupStatus {
+                backed_up: false,
+                has_passphrase: true
+            })
+            .unwrap(),
+            serde_json::json!({ "backed_up": false, "has_passphrase": true })
         );
     }
 

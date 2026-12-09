@@ -148,10 +148,12 @@ export function commandErrorKind(e: unknown): string {
 
 export type ExportAgentKeyOutcome =
   | { outcome: "saved"; file_name: string }
-  | { outcome: "cancelled" };
+  | { outcome: "cancelled" }
+  | { outcome: "wrong_passphrase" };
 
 export interface BackupStatus {
   backed_up: boolean;
+  has_passphrase: boolean;
 }
 
 export type ChooseBackupOutcome =
@@ -162,7 +164,7 @@ export type BackupRefusal = "not_a_backup" | "old_format" | "damaged";
 
 export type ReadBackupOutcome =
   | { outcome: "refused"; reason: BackupRefusal }
-  | { outcome: "accepted"; needs_passphrase: boolean };
+  | { outcome: "accepted" };
 
 export type BackupPassphraseOutcome =
   | { outcome: "accepted" }

@@ -544,6 +544,26 @@ export async function deepExistsCssInHost(
   );
 }
 
+/** Fill the field matching CSS `selector` inside the first `hostTag`'s shadow root, with the
+ * `input` and `sl-input` events typing raises. */
+export async function deepFillCssInHost(
+  hostTag: string,
+  selector: string,
+  value: string,
+): Promise<boolean> {
+  return browser.execute(
+    new Function(
+      "hostTag",
+      "selector",
+      "value",
+      `${WALK} for(const e of walk(document)){if(e.tagName.toLowerCase()===hostTag){const field=(e.shadowRoot||e).querySelector(selector);if(!field)return false;field.value=value;for(const type of ['input','sl-input'])field.dispatchEvent(new Event(type,{bubbles:true,composed:true}));return true;}}return false;`,
+    ) as any,
+    hostTag,
+    selector,
+    value,
+  );
+}
+
 /** The text of every element matching CSS `selector` inside the first `hostTag`'s shadow
  * root, whitespace-normalized. Use it where a document-wide text search would be satisfied
  * by the same string rendered somewhere else on screen. */

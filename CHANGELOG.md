@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- App: **Export Agent Key saves one small `.unytkey` file that holds your account key under your passphrase, and a restore reads that file.**
 - Unyt is licensed under the Functional Source License (FSL-1.1-ALv2), replacing CAL-1.0. Each version becomes Apache 2.0 two years after its release. `rave_engine` stays MIT; `unyt_cli` moves from GPL-3.0 to FSL.
 - UI: **Text is set in Inter on Linux, Windows and Android, and in the system font on macOS and iOS.**
 - UI: **The balances in the agent menu show the headings "Units of exchange" and "Units of measure".**
