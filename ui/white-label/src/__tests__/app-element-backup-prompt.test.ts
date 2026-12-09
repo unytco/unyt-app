@@ -38,8 +38,37 @@ async function mount(): Promise<any> {
 let check: ReturnType<typeof vi.spyOn>;
 let known: ReturnType<typeof vi.spyOn>;
 
+/** A progenitor's start the setup wizard may auto-open over, with `replies` answering each
+ * backup_status in turn. */
+function progenitorStart(...replies: Promise<unknown>[]) {
+  const read = (value: unknown) => ({ get: () => value });
+  connectionService.unytStore = {
+    boot: read({
+      isProgenitor: true,
+      appReady: false,
+      hasLocalGlobalDefinition: false,
+      status: { status: RUNTIME_STATUS.STARTING },
+    }),
+    criticalDataPreloaded: read(false),
+    preloadTimedOut: read(false),
+    agentSettings: read(undefined),
+  } as any;
+  syncStateService.state.set({
+    phase: "connected",
+    globalDefinition: null,
+    lastChecked: 0,
+    startedAt: 0,
+  });
+  publish({ status: RUNTIME_STATUS.READY });
+  check.mockRestore();
+  mockInvoke.mockImplementation((cmd: string) =>
+    cmd === BACKEND_COMMANDS.BACKUP_STATUS ? replies.shift() : Promise.resolve(undefined)
+  );
+}
+
 beforeEach(() => {
   resetAppShell();
+  (backupPrompt as any)._phase.set("unresolved");
   check = vi.spyOn(backupPrompt, "check").mockResolvedValue(undefined);
   known = vi.spyOn(networkManager, "networksKnown", "get").mockReturnValue(false);
   vi.spyOn(networkManager, "refreshNetworks").mockResolvedValue([]);
@@ -95,33 +124,14 @@ describe("app-root asks for the backup prompt", () => {
   });
 
   it("auto-opens the progenitor's setup wizard only once the start check's dialog has closed", async () => {
-    const read = (value: unknown) => ({ get: () => value });
-    connectionService.unytStore = {
-      boot: read({
-        isProgenitor: true,
-        appReady: false,
-        hasLocalGlobalDefinition: false,
-        status: { status: RUNTIME_STATUS.STARTING },
-      }),
-      criticalDataPreloaded: read(false),
-      preloadTimedOut: read(false),
-      agentSettings: read(undefined),
-    } as any;
-    syncStateService.state.set({
-      phase: "connected",
-      globalDefinition: null,
-      lastChecked: 0,
-      startedAt: 0,
-    });
+    const status = inFlight<unknown>();
+    progenitorStart(status.promise);
+    const el = await mount();
+    expect(el.isWizardOpen).toBe(false);
+
     known.mockReturnValue(true);
     networkManager.networks.set([fakeNetwork]);
-    publish({ status: RUNTIME_STATUS.READY });
-    check.mockRestore();
-    const status = inFlight<unknown>();
-    mockInvoke.mockImplementation((cmd: string) =>
-      cmd === BACKEND_COMMANDS.BACKUP_STATUS ? status.promise : Promise.resolve(undefined)
-    );
-    const el = await mount();
+    await settle(el);
     expect(el.isWizardOpen).toBe(false);
 
     status.settle({ backed_up: false, has_passphrase: true });
@@ -137,5 +147,35 @@ describe("app-root asks for the backup prompt", () => {
     await modal._close();
     await settle(el);
     expect(el.isWizardOpen).toBe(true);
+  });
+
+  it("opens the setup wizard as soon as the start check finds a backup", async () => {
+    progenitorStart(Promise.resolve({ backed_up: true, has_passphrase: true }));
+    known.mockReturnValue(true);
+    networkManager.networks.set([fakeNetwork]);
+    const el = await mount();
+    await settle(el);
+    expect(el.isWizardOpen).toBe(true);
+  });
+
+  it("keeps the setup wizard closed until the last of two checks in flight answers", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const first = inFlight<unknown>();
+    const second = inFlight<unknown>();
+    progenitorStart(first.promise, second.promise);
+    known.mockReturnValue(true);
+    networkManager.networks.set([fakeNetwork]);
+    const el = await mount();
+    void backupPrompt.check();
+
+    first.settle(Promise.reject("no runtime"));
+    await settle(el);
+    expect(el.isWizardOpen).toBe(false);
+
+    second.settle({ backed_up: false, has_passphrase: true });
+    await settle(el);
+    const modal = el.shadowRoot.querySelector("agent-key-backup-modal");
+    expect(modal.shadowRoot.querySelector("sl-dialog.required")).not.toBeNull();
+    expect(el.isWizardOpen).toBe(false);
   });
 });

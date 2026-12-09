@@ -292,7 +292,6 @@ export class AppRoot extends SignalWatcher(LitElement) {
    *  auto-open fires at most once and a dismissal stays dismissed. See
    *  shouldAutoOpenGlobalWizard. */
   private _wizardAutoOpened = false;
-  private _backupCheckedAtStart = false;
   /** True while the auto-opened wizard is showing, cleared on any close. See
    *  shouldAutoCloseGlobalWizard. */
   private _autoOpenedWizardShowing = false;
@@ -447,14 +446,11 @@ export class AppRoot extends SignalWatcher(LitElement) {
     this._checkBackupAtStart();
 
     // Auto-open the progenitor's global-init wizard once this agent's OWN store confirms
-    // it has no global definition to create (see shouldAutoOpenGlobalWizard). Its overlay
-    // would cover the backup prompt, so it waits for a backup check in flight and until
-    // that dialog has closed.
+    // it has no global definition to create (see shouldAutoOpenGlobalWizard), and once the
+    // backup prompt no longer holds it.
     const sync = syncStateService.state.get();
     if (
-      !backupPrompt.checking.get() &&
-      !backupPrompt.required.get() &&
-      !backupPrompt.shown.get() &&
+      !backupPrompt.holdsWizard.get() &&
       shouldAutoOpenGlobalWizard({
         isProgenitor: !!this.isProgenitor,
         appReady: !!this.boot?.appReady,
@@ -481,21 +477,20 @@ export class AppRoot extends SignalWatcher(LitElement) {
     }
   }
 
-  /** At a start with no network, the Agent Key screen shows, and its Continue runs this check
-   * instead. The backend publishes `Ready` or `NetworkSetupRequired` only after the old-copy
-   * check passes. */
+  /** The backend publishes `Ready` or `NetworkSetupRequired` only after the old-copy check
+   * passes. */
   private _checkBackupAtStart() {
     const status = tauriBridgeService.state.get().status?.status;
     if (
-      this._backupCheckedAtStart ||
       !networkManager.networksKnown ||
       (status !== RUNTIME_STATUS.READY && status !== RUNTIME_STATUS.NETWORK_SETUP_REQUIRED)
     ) {
       return;
     }
-    this._backupCheckedAtStart = true;
-    if (networkManager.networks.get().length === 0) return;
-    fireAndForget(backupPrompt.check(), "AppRoot backup prompt at start");
+    fireAndForget(
+      backupPrompt.checkAtStart(networkManager.networks.get().length > 0),
+      "AppRoot backup prompt at start"
+    );
   }
 
   async loadDnaInfo() {
