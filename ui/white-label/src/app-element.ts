@@ -444,11 +444,15 @@ export class AppRoot extends SignalWatcher(LitElement) {
       }
     }
 
+    this._checkBackupAtStart();
+
     // Auto-open the progenitor's global-init wizard once this agent's OWN store confirms
     // it has no global definition to create (see shouldAutoOpenGlobalWizard). Its overlay
-    // would cover the backup prompt, so it waits until that dialog has closed.
+    // would cover the backup prompt, so it waits for a backup check in flight and until
+    // that dialog has closed.
     const sync = syncStateService.state.get();
     if (
+      !backupPrompt.checking.get() &&
       !backupPrompt.required.get() &&
       !backupPrompt.shown.get() &&
       shouldAutoOpenGlobalWizard({
@@ -475,8 +479,6 @@ export class AppRoot extends SignalWatcher(LitElement) {
     ) {
       this.handleWizardClose();
     }
-
-    this._checkBackupAtStart();
   }
 
   /** At a start with no network, the Agent Key screen shows, and its Continue runs this check

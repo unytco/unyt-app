@@ -12,6 +12,9 @@ class BackupPromptService {
   /** True while the Export Agent Key dialog is on screen. */
   readonly shown = new Signal.State(false);
 
+  /** True while a check waits for its backup_status reply. */
+  readonly checking = new Signal.State(false);
+
   /** A save ends the prompt, and so does a failure that no folder fixes. Then the app asks no
    * more in this run, even when the backend could not record the save or a check was in
    * flight across it. */
@@ -19,19 +22,19 @@ class BackupPromptService {
 
   async check(): Promise<void> {
     if (!isTauriContext() || this._ended) return;
-    let status: BackupStatus;
-    try {
-      status = await invoke<BackupStatus>(BACKEND_COMMANDS.BACKUP_STATUS);
-    } catch (e) {
+    this.checking.set(true);
+    const status = await invoke<BackupStatus>(BACKEND_COMMANDS.BACKUP_STATUS).catch(e => {
       console.error(
         "[backup-prompt] backup_status failed, so the prompt waits for its next trigger:",
         e
       );
-      return;
+      return null;
+    });
+    if (status && !this._ended && !status.backed_up) {
+      this.hasPassphrase = status.has_passphrase;
+      this.required.set(true);
     }
-    if (this._ended || status.backed_up) return;
-    this.hasPassphrase = status.has_passphrase;
-    this.required.set(true);
+    this.checking.set(false);
   }
 
   end(): void {

@@ -9,10 +9,12 @@ import {
 import "../app-element";
 import { networkManager } from "../services/client/network-manager";
 import { tauriBridgeService } from "../services/client/tauri-bridge-service";
-import { RUNTIME_STATUS } from "../types/runtime";
+import { BACKEND_COMMANDS, RUNTIME_STATUS } from "../types/runtime";
 import { backupPrompt } from "../services/backup-prompt-service";
 import { connectionService } from "../services/client/connection-service";
 import { syncStateService } from "../services/client/sync-state-service";
+import { mockInvoke } from "../__test-utils__/tauri-mock";
+import { inFlight } from "../__test-utils__/dialog-driving";
 
 stubCanvasContext();
 
@@ -92,7 +94,7 @@ describe("app-root asks for the backup prompt", () => {
     expect(check).toHaveBeenCalledTimes(2);
   });
 
-  it("auto-opens the progenitor's setup wizard only once the prompt's dialog has closed", async () => {
+  it("auto-opens the progenitor's setup wizard only once the start check's dialog has closed", async () => {
     const read = (value: unknown) => ({ get: () => value });
     connectionService.unytStore = {
       boot: read({
@@ -111,16 +113,28 @@ describe("app-root asks for the backup prompt", () => {
       lastChecked: 0,
       startedAt: 0,
     });
-    backupPrompt.required.set(true);
-    backupPrompt.shown.set(true);
+    known.mockReturnValue(true);
+    networkManager.networks.set([fakeNetwork]);
+    publish({ status: RUNTIME_STATUS.READY });
+    check.mockRestore();
+    const status = inFlight<unknown>();
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === BACKEND_COMMANDS.BACKUP_STATUS ? status.promise : Promise.resolve(undefined)
+    );
     const el = await mount();
+    expect(el.isWizardOpen).toBe(false);
+
+    status.settle({ backed_up: false, has_passphrase: true });
+    await settle(el);
+    const modal = el.shadowRoot.querySelector("agent-key-backup-modal");
+    expect(modal.shadowRoot.querySelector("sl-dialog.required")).not.toBeNull();
     expect(el.isWizardOpen).toBe(false);
 
     backupPrompt.end();
     await settle(el);
     expect(el.isWizardOpen).toBe(false);
 
-    backupPrompt.shown.set(false);
+    await modal._close();
     await settle(el);
     expect(el.isWizardOpen).toBe(true);
   });
