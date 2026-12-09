@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { encodeHashToBase64 } from "@holochain/client";
 import {
   fakeNetwork,
   resetAppShell,
@@ -9,7 +10,7 @@ import {
 import "../app-element";
 import { networkManager } from "../services/client/network-manager";
 import { tauriBridgeService } from "../services/client/tauri-bridge-service";
-import { BACKEND_COMMANDS, RUNTIME_STATUS } from "../types/runtime";
+import { BACKEND_COMMANDS, RUNTIME_STATUS, type InstalledAppEntry } from "../types/runtime";
 import { backupPrompt } from "../services/backup-prompt-service";
 import { connectionService } from "../services/client/connection-service";
 import { syncStateService } from "../services/client/sync-state-service";
@@ -79,6 +80,7 @@ afterEach(() => {
   connectionService.unytStore = undefined;
   backupPrompt.shown.set(false);
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("app-root asks for the backup prompt", () => {
@@ -177,5 +179,45 @@ describe("app-root asks for the backup prompt", () => {
     const modal = el.shadowRoot.querySelector("agent-key-backup-modal");
     expect(modal.shadowRoot.querySelector("sl-dialog.required")).not.toBeNull();
     expect(el.isWizardOpen).toBe(false);
+  });
+
+  it("asks for the network list again when the start's first read fails, then checks", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    progenitorStart(Promise.resolve({ backed_up: false, has_passphrase: true }));
+    const answer = mockInvoke.getMockImplementation()!;
+    const installedApp: InstalledAppEntry = {
+      installed_app_id: "app-test",
+      status: "enabled",
+      display_name: "Test Net",
+      network_seed: "seed",
+      properties: null,
+      joining_service_url: null,
+      dna_hash: encodeHashToBase64(new Uint8Array([0x84, 0x2d, 0x24, ...Array(36).fill(1)])),
+      agent_pub_key: encodeHashToBase64(new Uint8Array([0x84, 0x20, 0x24, ...Array(36).fill(2)])),
+    };
+    let listReads = 0;
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd !== BACKEND_COMMANDS.LIST_INSTALLED_APPS) return answer(cmd);
+      return listReads++ === 0
+        ? Promise.reject("not answering yet")
+        : Promise.resolve([installedApp]);
+    });
+    known.mockRestore();
+    vi.mocked(networkManager.refreshNetworks).mockRestore();
+
+    const el: any = document.createElement("app-root");
+    document.body.appendChild(el);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(networkManager.networksKnown).toBe(true);
+    expect(mockInvoke).toHaveBeenCalledWith(BACKEND_COMMANDS.BACKUP_STATUS);
+    const modal = el.shadowRoot.querySelector("agent-key-backup-modal");
+    expect(modal.shadowRoot.querySelector("sl-dialog.required")).not.toBeNull();
+    expect(el.isWizardOpen).toBe(false);
+
+    backupPrompt.end();
+    await modal._close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el.isWizardOpen).toBe(true);
   });
 });

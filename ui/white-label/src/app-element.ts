@@ -516,11 +516,10 @@ export class AppRoot extends SignalWatcher(LitElement) {
     this._sessionRestoreTriggered = true;
     console.info("[AppRoot] Triggering session restore via SessionManager");
     try {
-      // Refresh the network list (works in any window — it's a Tauri command),
-      // then let SessionManager decide based on this window's identity: an
-      // app-bound window connects to its app over IPC, an app-less dashboard
-      // window just shows the picker.
+      // A Tauri command, so it lists in an app-less window too.
       await networkManager.refreshNetworks();
+      // The backup check at start waits for a known list, so a failed read is asked again.
+      fireAndForget(networkManager.whenNetworksKnown(), "AppRoot network list at start");
       await sessionManager.restoreFromRefresh([]);
       if (sessionManager.mode.get() === "app") {
         await this.loadDnaInfo();
