@@ -87,9 +87,8 @@ async function save(el: any, label = getCopy("save-backup")) {
 beforeEach(() => {
   resetTauriMocks();
   setTauriContext(true);
-  backupPrompt.required.set(false);
+  (backupPrompt as any)._phase.set("clear");
   backupPrompt.hasPassphrase = false;
-  (backupPrompt as any)._ended = false;
 });
 
 afterEach(() => {
