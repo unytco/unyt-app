@@ -164,7 +164,7 @@ export type BackupRefusal = "not_a_backup" | "old_format" | "damaged";
 
 export type ReadBackupOutcome =
   | { outcome: "refused"; reason: BackupRefusal }
-  | { outcome: "accepted"; needs_passphrase: boolean };
+  | { outcome: "accepted" };
 
 export type BackupPassphraseOutcome =
   | { outcome: "accepted" }

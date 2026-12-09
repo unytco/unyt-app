@@ -38,7 +38,6 @@ export class KeystoreRestoreFlow extends LitElement {
   @state() private _passphrase = "";
   @state() private _oldDeviceUninstalled = false;
   @state() private _busy = false;
-  private _needsPassphrase = false;
 
   @query("[data-focus]") private _focusTarget?: HTMLElement;
 
@@ -89,11 +88,8 @@ export class KeystoreRestoreFlow extends LitElement {
       this._screen = { name: "refused", says: REFUSALS[read.reason] ?? unreadable };
       return;
     }
-    this._needsPassphrase = read.needs_passphrase;
     this._oldDeviceUninstalled = false;
-    this._screen = read.needs_passphrase
-      ? { name: "passphrase", wrong: false }
-      : { name: "old-device" };
+    this._screen = { name: "passphrase", wrong: false };
   }
 
   private async _checkPassphrase() {
@@ -137,11 +133,7 @@ export class KeystoreRestoreFlow extends LitElement {
   }
 
   private _backFromOldDevice() {
-    if (this._needsPassphrase) {
-      this._screen = { name: "passphrase", wrong: false };
-    } else {
-      void this._backToChoose();
-    }
+    this._screen = { name: "passphrase", wrong: false };
   }
 
   private async _startOver() {

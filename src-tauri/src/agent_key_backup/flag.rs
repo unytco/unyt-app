@@ -12,7 +12,7 @@ pub(super) const FLAG_FILE: &str = "agent-key-backup.json";
 /// every version line, so it outlives an update to a new version line.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct BackupFlag {
-    #[serde(deserialize_with = "super::manifest::b64_hash")]
+    #[serde(deserialize_with = "crate::utils::holochain::b64_hash")]
     pub agent_key: AgentPubKeyB64,
 }
 

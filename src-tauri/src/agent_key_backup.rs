@@ -9,22 +9,16 @@ use tauri_plugin_fs::FilePath;
 use tauri_plugin_holochain::vec_to_locked;
 
 use crate::command_error::CommandError;
-use crate::keystore_restore::lair_config::for_backup;
-use crate::runtime::boot::identity::{snapshot_keystore, KeystoreFile, AUTH_KEY, LAIR_CONFIG};
 use crate::runtime::boot::lair::locked_passphrase;
 use crate::utils::holochain::try_runtime;
 use crate::utils::owner_only;
 
 pub mod file;
 pub mod flag;
-pub mod manifest;
 mod store;
 
 use flag::{flag_root, write_flag};
-use manifest::{BackupManifest, MANIFEST};
 use store::{OpenFailure, Store};
-
-pub const OLD_FORMAT_HEADER: &[u8; 9] = b"UNYT_KEY1";
 
 #[derive(Debug, PartialEq, serde::Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
@@ -184,40 +178,6 @@ fn write_target(app_handle: &AppHandle, target: &FilePath, file: &[u8]) -> std::
     handle.sync_all()
 }
 
-/// The hc-auth key file stays out: a landing in an authenticated build writes it from
-/// `agent_key`.
-pub fn keystore_backup_zip(
-    keystore_dir: &Path,
-    agent_key: &AgentPubKey,
-) -> Result<Vec<u8>, CommandError> {
-    let mut files = snapshot_keystore(keystore_dir)
-        .map_err(CommandError::Keystore)?
-        .into_iter()
-        .filter(|(name, _)| *name != AUTH_KEY)
-        .map(|(name, bytes)| match name {
-            LAIR_CONFIG => for_backup(&bytes)
-                .map(|config| (name, config.into_bytes()))
-                .map_err(|e| CommandError::Keystore(format!("{LAIR_CONFIG}: {e}"))),
-            _ => Ok((name, bytes)),
-        })
-        .collect::<Result<Vec<KeystoreFile>, _>>()?;
-    let manifest = serde_json::to_vec_pretty(&BackupManifest::new(agent_key.clone()))
-        .map_err(|e| e.to_string())?;
-    files.push((MANIFEST, manifest));
-    zip_files(&files).map_err(|e| CommandError::Failed(format!("Failed to build the backup: {e}")))
-}
-
-pub fn zip_files(files: &[KeystoreFile]) -> zip::result::ZipResult<Vec<u8>> {
-    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    for (name, bytes) in files {
-        zip.start_file(*name, stored)?;
-        zip.write_all(bytes)?;
-    }
-    Ok(zip.finish()?.into_inner())
-}
-
 /// Writes through a synced sibling file renamed over `path`, so a failed write leaves
 /// any earlier file whole.
 pub fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -254,7 +214,7 @@ pub(crate) mod tests {
     use super::flag::{BackupFlag, FLAG_FILE};
     use super::*;
     use crate::agent_key_backup::file::tests::{key_of, locked};
-    use crate::runtime::boot::identity::LAIR_CONFIG;
+    use crate::runtime::boot::identity::{AUTH_KEY, LAIR_CONFIG, STORE_SIDECARS};
     use holochain_keystore::MetaLairClient;
     use lair_keystore::dependencies::hc_seed_bundle::PwHashLimits;
     use lair_keystore::dependencies::lair_keystore_api::in_proc_keystore::InProcKeystore;
@@ -376,7 +336,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn an_export_beside_the_running_lair_saves_the_hc_auth_key_and_makes_it_exportable() {
+    async fn a_backup_saved_beside_the_running_lair_lands_a_keystore_of_the_account_key() {
         let device = tempfile::tempdir().unwrap();
         let dir = device.path().join("holochain");
         let (lair, account) = running_keystore(&dir, PASSPHRASE).await;
@@ -424,6 +384,60 @@ pub(crate) mod tests {
             signs_as(&lair, &account).await,
             "the running lair still signs"
         );
+
+        let new_device = tempfile::tempdir().unwrap();
+        let landed = new_device.path().join("1.0").join("holochain");
+        let backup = std::fs::read(&target).unwrap();
+        crate::keystore_restore::tests::land_backup(
+            &backup,
+            PASSPHRASE,
+            &landed,
+            new_device.path(),
+            true,
+        )
+        .await;
+
+        #[cfg(target_os = "linux")]
+        assert!(
+            std::fs::read_dir("/proc/self/fd")
+                .unwrap()
+                .filter_map(|fd| std::fs::read_link(fd.unwrap().path()).ok())
+                .all(|file| !file.starts_with(&landed)),
+            "no connection to the store outlives the landing"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&landed), 0o700);
+            assert!(landed.join(STORE_SIDECARS[0]).exists());
+            for file in std::fs::read_dir(&landed).unwrap() {
+                let path = file.unwrap().path();
+                assert_eq!(mode(&path), 0o600, "{}", path.display());
+            }
+        }
+        assert_eq!(
+            std::fs::read_to_string(landed.join(AUTH_KEY)).unwrap(),
+            account.to_string()
+        );
+        assert!(crate::account_restore::marker::marker_path(&landed).exists());
+        assert_eq!(
+            saved_flag(new_device.path()),
+            Some(BackupFlag {
+                agent_key: account.clone().into()
+            })
+        );
+        let restored = holochain_keystore::lair_keystore::spawn_lair_keystore_in_proc(
+            &landed.join(LAIR_CONFIG),
+            locked(PASSPHRASE.as_bytes()),
+        )
+        .await
+        .unwrap();
+        assert!(signs_as(&restored, &account).await);
+        let (tag, device_seed) = seed_entry(&restored.lair_client(), &account).await;
+        assert_eq!(&*tag, "device-seed");
+        assert!(device_seed.exportable);
+        export_by_tag(&restored.lair_client(), tag).await.unwrap();
     }
 
     async fn signs_as(lair: &MetaLairClient, key: &AgentPubKey) -> bool {

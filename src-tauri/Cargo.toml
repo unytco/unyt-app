@@ -87,7 +87,6 @@ tokio = { version = "1", features = ["full"] }
 base64 = "0.22"
 secrecy = { version = "0.8", features = ["serde"] }
 zeroize = { version = "1.8", features = ["derive"] }
-zip = { version = "=9.9.0", default-features = false }
 sha2 = "0.10"
 # Must match the lair_keystore version and features holochain_keystore uses.
 lair_keystore = { version = "=0.7.1", default-features = false, features = [

@@ -26,16 +26,8 @@ pub fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Missing parents are created owner-only too, and a directory that exists keeps its mode.
 pub fn create_dir_all(path: &Path) -> std::io::Result<()> {
-    create(path, true)
-}
-
-pub fn create_dir(path: &Path) -> std::io::Result<()> {
-    create(path, false)
-}
-
-fn create(path: &Path, recursive: bool) -> std::io::Result<()> {
     let mut builder = DirBuilder::new();
-    builder.recursive(recursive);
+    builder.recursive(true);
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     builder.create(path)

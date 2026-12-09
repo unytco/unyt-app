@@ -159,7 +159,6 @@ pub fn run() {
 
     builder = builder.setup(move |app| {
         app.manage(keystore_restore::RestoreSession::default());
-        keystore_restore::remove_staging_at_start();
 
         if let Ok(wasm_log) = std::env::var("UNYT_WASM_LOG") {
             std::env::set_var("WASM_LOG", wasm_log);
