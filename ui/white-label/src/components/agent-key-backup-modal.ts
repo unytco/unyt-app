@@ -36,6 +36,8 @@ export class AgentKeyBackupModal extends SignalWatcher(LitElement) {
 
   private _unlisteners: UnlistenFn[] = [];
   private _opener: HTMLElement | null = null;
+  /** Each open and each save moves it on, so the status reply of an earlier open changes nothing. */
+  private _epoch = 0;
 
   override async connectedCallback() {
     super.connectedCallback();
@@ -79,16 +81,17 @@ export class AgentKeyBackupModal extends SignalWatcher(LitElement) {
 
   async open(opener: HTMLElement | null = null) {
     if (this._saving) return;
+    const epoch = ++this._epoch;
     this._opener = opener;
     let status: BackupStatus;
     try {
       status = await invoke<BackupStatus>(BACKEND_COMMANDS.BACKUP_STATUS);
     } catch (e) {
       console.error("[agent-key-backup-modal] backup_status failed:", e);
-      this._end("not-made");
+      if (epoch === this._epoch) this._end("not-made");
       return;
     }
-    this._show(status.has_passphrase);
+    if (epoch === this._epoch) this._show(status.has_passphrase);
   }
 
   private _show(hasPassphrase: boolean) {
@@ -136,6 +139,7 @@ export class AgentKeyBackupModal extends SignalWatcher(LitElement) {
     // Shoelace's button has no re-entry guard and Lit re-renders on a microtask, so
     // `?disabled` alone lets a second click through before the attribute lands.
     if (this._saving || !this._canSave) return;
+    this._epoch++;
     this._phase = "saving";
     let result: ExportAgentKeyOutcome;
     try {

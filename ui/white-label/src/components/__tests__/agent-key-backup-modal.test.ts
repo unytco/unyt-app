@@ -187,6 +187,26 @@ describe("Export Agent Key from the menu", () => {
     expect(dialog(el)).toBeNull();
   });
 
+  it("keeps an export going when the status reply of an open before it lands after Save", async () => {
+    const call = inFlight<unknown>();
+    const el = await openFromMenu(WITH_PASSPHRASE, call.promise);
+    const status = inFlight<unknown>();
+    mockInvoke.mockReturnValueOnce(status.promise);
+    const reopened = el.open();
+
+    await type(el, "correct horse");
+    saveButton(el).click();
+    status.settle(WITHOUT_PASSPHRASE);
+    await reopened;
+    await settle(el);
+    expect(saveButton(el).hasAttribute("loading")).toBe(true);
+    expect(fields(el).map(f => [f.value, f.disabled])).toEqual([["correct horse", true]]);
+
+    call.settle(SAVED);
+    await settle(el);
+    expect(el.shadowRoot.querySelector(".success[role=status]")).not.toBeNull();
+  });
+
   it("stays ready with the passphrase kept when the save dialog is cancelled", async () => {
     const el = await openFromMenu(WITH_PASSPHRASE, Promise.resolve({ outcome: "cancelled" }));
     await type(el, "correct horse");
