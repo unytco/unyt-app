@@ -1,5 +1,3 @@
-<!-- DRAFT for legal review before the repository is made public. Delete this comment once approved. -->
-
 # Unyt Contributor License Agreement
 
 Version 1.0

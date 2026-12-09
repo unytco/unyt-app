@@ -1,6 +1,6 @@
 [package]
 name = "unyt-app"
-version = "1.0.2"
+version = "1.0.3"
 description = "Unyt"
 authors = ["Unyt Accounting Software, LTD"]
 license = "FSL-1.1-ALv2"
