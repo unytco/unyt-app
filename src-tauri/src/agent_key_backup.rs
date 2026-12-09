@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use holochain::prelude::AgentPubKey;
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use tauri::AppHandle;
 use tauri_plugin_fs::FilePath;
 use tauri_plugin_holochain::vec_to_locked;
@@ -88,6 +88,9 @@ fn export(
     save: impl FnOnce(&str, &[u8]) -> std::io::Result<Option<String>>,
     flag_root: Option<&Path>,
 ) -> Result<ExportOutcome, CommandError> {
+    if passphrase.expose_secret().is_empty() {
+        return Ok(ExportOutcome::WrongPassphrase);
+    }
     let backup_passphrase = locked_passphrase(passphrase);
     let store_passphrase = if has_passphrase {
         backup_passphrase.clone()
@@ -195,11 +198,21 @@ pub fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             file.write_all(bytes)?;
             file.sync_all()
         })
-        .and_then(|()| std::fs::rename(&partial, path));
+        .and_then(|()| std::fs::rename(&partial, path))
+        .and_then(|()| sync_folder(path));
     if written.is_err() {
         let _ = std::fs::remove_file(&partial);
     }
     written
+}
+
+/// The rename survives a power loss only once its folder is synced. Windows cannot open a
+/// folder as a file.
+fn sync_folder(path: &Path) -> std::io::Result<()> {
+    match path.parent() {
+        Some(folder) if cfg!(unix) => std::fs::File::open(folder)?.sync_all(),
+        _ => Ok(()),
+    }
 }
 
 /// The app has no process plugin, so a window quits through this command.
@@ -508,19 +521,22 @@ pub(crate) mod tests {
         let (_lair, account) = running_keystore(&dir, "").await;
         let target = device.path().join("saved.unytkey");
         let missing_root = device.path().join("missing");
+        let run = |passphrase: &str| {
+            tokio::task::block_in_place(|| {
+                export(
+                    &dir,
+                    false,
+                    &account,
+                    &secret(passphrase),
+                    |_, file| write_owner_only(&target, file).map(|()| Some("saved".into())),
+                    Some(&missing_root),
+                )
+            })
+        };
 
-        let outcome = tokio::task::block_in_place(|| {
-            export(
-                &dir,
-                false,
-                &account,
-                &secret("chosen"),
-                |_, file| write_owner_only(&target, file).map(|()| Some("saved".into())),
-                Some(&missing_root),
-            )
-        });
-
-        assert!(matches!(outcome, Ok(ExportOutcome::Saved { .. })));
+        assert_eq!(run(""), Ok(ExportOutcome::WrongPassphrase));
+        assert!(!target.exists());
+        assert!(matches!(run("chosen"), Ok(ExportOutcome::Saved { .. })));
         assert_eq!(
             backup_key(&std::fs::read(&target).unwrap(), "chosen").await,
             account
