@@ -182,7 +182,8 @@ fn write_target(app_handle: &AppHandle, target: &FilePath, file: &[u8]) -> std::
 }
 
 /// Writes through a synced sibling file renamed over `path`, so a failed write leaves
-/// any earlier file whole.
+/// any earlier file whole. Once the rename is done the file is replaced, so a folder that
+/// does not sync after it is logged, not returned.
 pub fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut partial = path.as_os_str().to_owned();
     partial.push(".partial");
@@ -198,12 +199,15 @@ pub fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             file.write_all(bytes)?;
             file.sync_all()
         })
-        .and_then(|()| std::fs::rename(&partial, path))
-        .and_then(|()| sync_folder(path));
-    if written.is_err() {
+        .and_then(|()| std::fs::rename(&partial, path));
+    if let Err(e) = written {
         let _ = std::fs::remove_file(&partial);
+        return Err(e);
     }
-    written
+    if let Err(e) = sync_folder(path) {
+        tracing::warn!(target: "unyt::runtime", "{} is written but its folder is not synced: {e}", path.display());
+    }
+    Ok(())
 }
 
 /// The rename survives a power loss only once its folder is synced. Windows cannot open a
@@ -576,6 +580,18 @@ pub(crate) mod tests {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(&path).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
+
+            let folder_mode = |mode| {
+                std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode)).unwrap()
+            };
+            folder_mode(0o300);
+            let unsynced = write_owner_only(&path, b"LAST");
+            folder_mode(0o700);
+            assert!(
+                unsynced.is_ok(),
+                "a rename whose folder does not open to sync"
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), b"LAST");
         }
     }
 

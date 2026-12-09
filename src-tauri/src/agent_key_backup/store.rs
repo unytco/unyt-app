@@ -144,13 +144,28 @@ fn connect(
     Ok(db)
 }
 
-/// Sized so the key never moves to an allocation that is not zeroed.
+/// Sized from the statement, so the key never moves to an allocation that is not zeroed.
 fn hex_pragma(name: &str, bytes: &[u8]) -> Zeroizing<String> {
-    let mut pragma = Zeroizing::new(String::with_capacity(name.len() + 2 * bytes.len() + 15));
-    write!(pragma, "PRAGMA {name} = \"x'").expect("a String takes every write");
+    let (head, tail) = (format!("PRAGMA {name} = \"x'"), "'\";");
+    let mut pragma = Zeroizing::new(String::with_capacity(
+        head.len() + 2 * bytes.len() + tail.len(),
+    ));
+    pragma.push_str(&head);
     for byte in bytes {
         write!(pragma, "{byte:02X}").expect("a String takes every write");
     }
-    pragma.push_str("'\";");
+    pragma.push_str(tail);
     pragma
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hex_pragma;
+
+    #[test]
+    fn a_key_pragma_fills_the_buffer_it_starts_in() {
+        let pragma = hex_pragma("key", &[0xAB; 32]);
+        assert_eq!(*pragma, format!("PRAGMA key = \"x'{}'\";", "AB".repeat(32)));
+        assert_eq!(pragma.capacity(), pragma.len());
+    }
 }
