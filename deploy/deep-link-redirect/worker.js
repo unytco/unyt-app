@@ -1,8 +1,3 @@
-export interface Env {
-  DOWNLOAD_URL: string;
-  SCHEME: string;
-}
-
 const LINK_PATH =
   /^\/uhC0k[A-Za-z0-9_-]{48}\/(?:pay|request|trade|view|agreement-pay|agreement-request)$/;
 
@@ -33,13 +28,18 @@ const PAGE_HEADERS = {
   "content-security-policy": `default-src 'none'; script-src '${SCRIPT_HASH}'; style-src '${STYLE_HASH}'; frame-ancestors 'none'`,
   // A link names who pays whom, so no cache keeps it.
   "cache-control": "no-store",
+  "strict-transport-security": "max-age=31536000",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.protocol === "http:") {
+      url.protocol = "https:";
+      return Response.redirect(url.href, 301);
+    }
     if (!LINK_PATH.test(url.pathname)) {
       return new Response("Not Found", { status: 404 });
     }
@@ -51,9 +51,9 @@ export default {
     const link = `${env.SCHEME}://${url.pathname.slice(1)}${url.search}`;
     return new Response(renderPage(link, env.DOWNLOAD_URL), { headers: PAGE_HEADERS });
   },
-} satisfies ExportedHandler<Env>;
+};
 
-function escapeHtml(text: string): string {
+function escapeHtml(text) {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -64,7 +64,7 @@ function escapeHtml(text: string): string {
 
 // Chrome on Android can block a scheme change that no tap started, so the Open Unyt button
 // shows from the start.
-function renderPage(link: string, downloadUrl: string): string {
+function renderPage(link, downloadUrl) {
   return `<!doctype html>
 <html lang="en">
 <head>

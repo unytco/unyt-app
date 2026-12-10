@@ -66,7 +66,7 @@ https://link.unyt.co/uhC0kA2HVDi-ANZP1D1H6cNSZTmdKwVEXba0Aa6DtW2f0NtknqBNw/pay?t
 
 ## How a link reaches the form
 
-1. **Worker.** An `https` link reaches the Cloudflare Worker in [`deploy/deep-link-redirect/`](../deploy/deep-link-redirect/README.md). For a path of a DNA hash and an action, it answers with a page. The page's Open Unyt button holds the scheme link, with the path and query unchanged. Any other path gets a 404.
+1. **Worker.** A link to the link domain reaches the Cloudflare Worker in [`deploy/deep-link-redirect/worker.js`](../deploy/deep-link-redirect/worker.js). It first redirects an `http` link to `https`. For a path of a DNA hash and an action, it answers with a page. The page's Open Unyt button holds the scheme link, with the path and query unchanged. Any other path gets a 404.
 2. **System.** The system opens the app that holds the scheme. On Linux and Windows, the link is the only argument of the new process. There, the app registers its scheme at each start, so a build that no installer set up still gets links. On macOS, the app bundle declares the scheme. A link to a running app reaches that app. On Linux and Windows, the single-instance plugin hands it over, and the second process quits. An instance started with `AGENT_ID` set, as `make launch-tauri` starts one, has no single-instance plugin, so a link starts a second app.
 3. **Hold.** [`src-tauri/src/deep_link.rs`](../src-tauri/src/deep_link.rs) puts the start link from `get_current()` in a hold, and each later link from `on_open_url`. The hold keeps arrival order and one copy of each text. A later link also brings the window forward and emits `unyt://deep-link`, with no payload.
 4. **Take.** `take_open_links` returns the hold and empties it. Only the main window holds the permission (`capabilities/main.json`). A link the window took does not come back after a reload. Every restart starts the new process with the app's arguments less any link: `deep_link::restart` serves the menu, the account restore and the `restart_app` command, and the updater's installer gets the same arguments.
@@ -157,6 +157,8 @@ Each refusal is a toast. A message quotes at most 40 characters of a value, then
 | A link that starts the app, a link a second launch hands over, and a restart | `tauri-ui-tests/specs/mocked-app-links.test.ts` |
 
 The app test starts the built app with a link as its only argument, then gives each later link to a second launch. It runs its own D-Bus session bus, so the single-instance plugin finds only the app under test, and it runs on Linux only. Every mock network has the DNA hash `uhC0kAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB`.
+
+A change to the Worker page's script or style changes its hash. The Worker test then fails and shows the header the page needs.
 
 To try a link on Linux or Windows, give it as the only argument of a Unyt Dev binary. It opens as a start link, or reaches the instance that already runs:
 

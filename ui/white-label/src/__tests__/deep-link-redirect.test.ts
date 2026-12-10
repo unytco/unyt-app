@@ -1,10 +1,9 @@
 import { describe, it, expect } from "vitest";
 
-// A static import pulls worker.ts into `tsc --noEmit`, which fails: it sits outside rootDir
-// (TS6059) and its types come from the Workers runtime.
-const worker = (import.meta as any).glob("../../../../deploy/deep-link-redirect/worker.ts", {
+// A static import of worker.js fails `tsc --noEmit` with TS7016, since the file has no types.
+const worker = (import.meta as any).glob("../../../../deploy/deep-link-redirect/worker.js", {
   eager: true,
-})["../../../../deploy/deep-link-redirect/worker.ts"].default;
+})["../../../../deploy/deep-link-redirect/worker.js"].default;
 
 const NETWORK = "uhC0kA2HVDi-ANZP1D1H6cNSZTmdKwVEXba0Aa6DtW2f0Ntkn_BNw";
 const ACTIONS = ["pay", "request", "trade", "view", "agreement-pay", "agreement-request"];
@@ -34,6 +33,7 @@ async function readPage(response: Response) {
   expect(Object.fromEntries(response.headers)).toMatchObject({
     "content-security-policy": `default-src 'none'; script-src ${await sha256(scriptText)}; style-src ${await sha256(styleText)}; frame-ancestors 'none'`,
     "cache-control": "no-store",
+    "strict-transport-security": "max-age=31536000",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
   });
@@ -92,6 +92,14 @@ describe("the link Worker", () => {
     const response = await open(`https://link.example.org${path}?amount=10%20HF`);
     expect(response.status).toBe(404);
     expect(await response.text()).not.toContain("example-release");
+  });
+
+  it("redirects http to https before anything else, path and query unchanged", async () => {
+    const response = await open(`http://link.example.org/${NETWORK}/pay?amount=1`, {});
+    expect(response.status).toBe(301);
+    expect(Object.fromEntries(response.headers)).toEqual({
+      location: `https://link.example.org/${NETWORK}/pay?amount=1`,
+    });
   });
 
   it.each<Record<string, string>>([
