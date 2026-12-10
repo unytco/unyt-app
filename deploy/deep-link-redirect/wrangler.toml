@@ -1,9 +1,0 @@
-name = "unyt-deep-link-redirect"
-main = "worker.ts"
-compatibility_date = "2025-01-01"
-
-# Off, so no log keeps a link.
-[observability]
-enabled = false
-
-# SCHEME and DOWNLOAD_URL name the released app and come from the deploy (README.md, Configure).

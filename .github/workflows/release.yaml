@@ -93,6 +93,7 @@ jobs:
         run: |
           mkdir -p release
           cp workdir/unyt.happ workdir/unyt.webhapp dnas/alliance/workdir/alliance.dna release/
+          cp deploy/deep-link-redirect/worker.js release/deep-link-redirect-worker.js
           awk -v ver="$VERSION" '
             $0 ~ "^## \\[" ver "\\]" {p=1; next}
             p && /^## \[/ {exit}
@@ -137,6 +138,7 @@ jobs:
             release/unyt.happ
             release/unyt.webhapp
             release/alliance.dna
+            release/deep-link-redirect-worker.js
           body_path: release/release_notes.txt
           tag_name: v${{ needs.check.outputs.version }}
           name: v${{ needs.check.outputs.version }}
