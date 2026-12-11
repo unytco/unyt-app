@@ -37,6 +37,7 @@ Commands are Rust functions exposed to the frontend via `tauri::generate_handler
 | `open_dashboard` | Returns the main window to the network dashboard |
 | `ui_ready` | The webview rendered its first screen: shows the main window (built hidden) and closes the splash, once |
 | `open_logs_folder` | Reveals the app log directory in the system file manager |
+| `move_task_to_back` | Sends the app to the background, as Android does with a back press. The UI calls it for a press nothing on screen uses when no page is left to go back to. Android only. |
 
 ### Links
 
@@ -86,6 +87,12 @@ If the app restarts during a join that needs verification in the join dialog, th
 | `choose_keystore_backup`, `read_keystore_backup`, `check_backup_passphrase`, `discard_pending_restore`, `restore_account` | Restore an account from a `.unytkey` file at a first start, in a new keystore around its key |
 | `retry_account_restore`, `abandon_account_restore`, `join_fresh_after_restore` | Try again and start over on a failed account restore, and join as a new member while the restore waits for a chain |
 | `check_account_again` | Check again and Try again now on the old-copy check |
+
+### Files
+
+| Command | Purpose |
+|---------|---------|
+| `save_text_file` | Saves text where the user picks, offering a file name and its file type. On Android the user picks through the system file picker. |
 
 ### Updates
 

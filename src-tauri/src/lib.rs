@@ -1,6 +1,8 @@
 mod account_check;
 mod account_restore;
 mod agent_key_backup;
+#[cfg(target_os = "android")]
+mod android;
 mod app_config;
 mod arc_factor;
 mod command_error;
@@ -10,6 +12,7 @@ mod keystore_restore;
 mod launch_values;
 mod navigation;
 mod runtime;
+mod save_file;
 mod single_instance;
 #[cfg(desktop)]
 mod updater;
@@ -72,8 +75,11 @@ pub fn run() {
         agent_key_backup::quit_app,
         deep_link::take_open_links,
         deep_link::restart_app,
+        save_file::save_text_file,
         #[cfg(desktop)]
         updater::install_update,
+        #[cfg(target_os = "android")]
+        android::move_task_to_back,
     ]);
     // Every restart, the updater's included, starts the new process with this `Env`'s arguments.
     builder = builder.manage(deep_link::without_link_args(tauri::Env::default()));

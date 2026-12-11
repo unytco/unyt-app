@@ -2451,6 +2451,12 @@
           "markdownDescription": "Enables the list_installed_apps command without any pre-configured scope."
         },
         {
+          "description": "Enables the move_task_to_back command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-move-task-to-back",
+          "markdownDescription": "Enables the move_task_to_back command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_dashboard command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-dashboard",
@@ -2509,6 +2515,12 @@
           "type": "string",
           "const": "allow-retry-network-setup",
           "markdownDescription": "Enables the retry_network_setup command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_text_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-text-file",
+          "markdownDescription": "Enables the save_text_file command without any pre-configured scope."
         },
         {
           "description": "Enables the sign_reconnect_timestamp command without any pre-configured scope.",
@@ -2649,6 +2661,12 @@
           "markdownDescription": "Denies the list_installed_apps command without any pre-configured scope."
         },
         {
+          "description": "Denies the move_task_to_back command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-move-task-to-back",
+          "markdownDescription": "Denies the move_task_to_back command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_dashboard command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-dashboard",
@@ -2707,6 +2725,12 @@
           "type": "string",
           "const": "deny-retry-network-setup",
           "markdownDescription": "Denies the retry_network_setup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_text_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-text-file",
+          "markdownDescription": "Denies the save_text_file command without any pre-configured scope."
         },
         {
           "description": "Denies the sign_reconnect_timestamp command without any pre-configured scope.",

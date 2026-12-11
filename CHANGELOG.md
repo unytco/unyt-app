@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+
+- App: **On Android, the screen makes room for the keyboard, so the field you type in stays in view.**
+
 ### Added
 ### Changed
 

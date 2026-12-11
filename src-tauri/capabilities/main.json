@@ -36,6 +36,8 @@
     "allow-quit-app",
     "allow-take-open-links",
     "allow-install-update",
+    "allow-save-text-file",
+    "allow-move-task-to-back",
     "core:default",
     "core:window:allow-set-title",
     "log:default",
