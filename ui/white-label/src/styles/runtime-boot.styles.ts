@@ -289,12 +289,17 @@ export const runtimeComponentStyles = css`
     border: 1px solid rgba(255, 255, 255, 0.1);
     width: 90%;
     max-width: 450px;
-    box-sizing: border-box;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
     z-index: 1100;
     transition:
       opacity 0.6s ease-out,
       transform 0.6s ease-out;
+  }
+
+  @media (max-width: 425px) {
+    .modal-container {
+      box-sizing: border-box;
+    }
   }
 
   .modal-container.closing {

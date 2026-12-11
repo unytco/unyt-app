@@ -70,7 +70,6 @@ export class ConnectionErrorOverlay extends LitElement {
         padding: 40px;
         max-width: 500px;
         width: 90%;
-        box-sizing: border-box;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -107,7 +106,6 @@ export class ConnectionErrorOverlay extends LitElement {
         background: rgba(0, 0, 0, 0.3);
         border-radius: 8px;
         width: 100%;
-        box-sizing: border-box;
       }
 
       .actions {
@@ -119,7 +117,6 @@ export class ConnectionErrorOverlay extends LitElement {
       }
 
       .btn {
-        min-height: 44px;
         padding: 10px 24px;
         border-radius: 8px;
         font-weight: 600;
@@ -150,12 +147,18 @@ export class ConnectionErrorOverlay extends LitElement {
 
       @media (max-width: 425px) {
         .error-card {
+          box-sizing: border-box;
           padding: 24px 16px;
           gap: 16px;
         }
 
         .status-container {
+          box-sizing: border-box;
           padding: 12px;
+        }
+
+        .btn {
+          min-height: 44px;
         }
       }
     `,
