@@ -1,4 +1,4 @@
-import { onBackButtonPress, type OnBackButtonPressPayload } from "@tauri-apps/api/app";
+import { onBackButtonPress } from "@tauri-apps/api/app";
 import { invoke, PluginListener } from "@tauri-apps/api/core";
 import type { SaveOutcome } from "../types/runtime";
 
@@ -8,7 +8,7 @@ export function isAndroid(): boolean {
 }
 
 /** Returns `true` when it used the press. */
-export type BackHandler = (press: OnBackButtonPressPayload) => boolean;
+export type BackHandler = () => boolean;
 
 const backHandlers: { handle: BackHandler }[] = [];
 
@@ -26,15 +26,20 @@ export function onBackPress(handle: BackHandler): () => void {
   };
 }
 
-function handleBackPress(press: OnBackButtonPressPayload): void {
+/** The press's own `canGoBack` comes from the first webview Tauri loaded, the splash screen. */
+function pageCanGoBack(): boolean {
+  return (globalThis as { navigation?: { canGoBack: boolean } }).navigation?.canGoBack === true;
+}
+
+function handleBackPress(): void {
   for (let i = backHandlers.length - 1; i >= 0; i--) {
     try {
-      if (backHandlers[i]!.handle(press)) return;
+      if (backHandlers[i]!.handle()) return;
     } catch (error) {
       console.error("back button:", error);
     }
   }
-  if (press.canGoBack) history.back();
+  if (pageCanGoBack()) history.back();
   else invoke("move_task_to_back").catch(error => console.error("back button:", error));
 }
 

@@ -17,5 +17,5 @@ export function onBackPress(handle: BackHandler): () => void {
 
 /** Returns whether a handler used the press. */
 export function pressBack(): boolean {
-  return [...backHandlers].reverse().some(handle => handle({ canGoBack: false }));
+  return [...backHandlers].reverse().some(handle => handle());
 }

@@ -29,9 +29,10 @@ async function platform(name?: string) {
   return import("../platform");
 }
 
-function pressBack(canGoBack = true): void {
+/** On Android, Tauri reports the splash screen's history, which never has a page to go back to. */
+function pressBack(): void {
   const listener = mockOnBackButtonPress.mock.calls[0]?.[0] as Press;
-  listener({ canGoBack });
+  listener({ canGoBack: false });
 }
 
 beforeEach(() => {
@@ -71,13 +72,14 @@ describe("an Android back press", () => {
     pressBack();
 
     expect(mockOnBackButtonPress).toHaveBeenCalledTimes(1);
-    expect(dialog).toHaveBeenCalledWith({ canGoBack: true });
+    expect(dialog).toHaveBeenCalledTimes(1);
     expect(page).toHaveBeenCalledTimes(1);
     expect(mockInvoke).not.toHaveBeenCalled();
   });
 
-  it("no handler uses goes back one page, else sends the app to the background", async () => {
+  it("no handler uses goes back one page while the page has one, else sends the app to the background", async () => {
     const { onBackPress } = await platform("android");
+    vi.stubGlobal("navigation", { canGoBack: true });
     const back = vi.spyOn(history, "back").mockImplementation(() => {});
     const page = vi.fn(() => false);
     onBackPress(page);
@@ -85,12 +87,13 @@ describe("an Android back press", () => {
     unsubscribe();
     unsubscribe();
 
-    pressBack(true);
+    pressBack();
     expect(page).toHaveBeenCalledTimes(1);
     expect(back).toHaveBeenCalledTimes(1);
     expect(mockInvoke).not.toHaveBeenCalled();
 
-    pressBack(false);
+    vi.stubGlobal("navigation", { canGoBack: false });
+    pressBack();
     expect(back).toHaveBeenCalledTimes(1);
     expect(mockInvoke).toHaveBeenCalledWith("move_task_to_back");
   });
