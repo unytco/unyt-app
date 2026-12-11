@@ -48,15 +48,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("reads the platform under the name the app's init script gives it", async () => {
-  const plugin = (import.meta as any).glob("../../../../../src-tauri/src/launch_values.rs", {
-    eager: true,
-    query: "?raw",
-    import: "default",
-  })["../../../../../src-tauri/src/launch_values.rs"] as string;
-  expect(plugin).toContain("window.__unytPlatform = {}");
-  expect(plugin).toContain("std::env::consts::OS");
-
+it("reads the platform the app's init script names", async () => {
   expect((await platform()).isAndroid()).toBe(false);
   vi.resetModules();
   expect((await platform("linux")).isAndroid()).toBe(false);

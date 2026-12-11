@@ -926,7 +926,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
           : ""}
         ${this._showDuplicateWarning
           ? html`
-              <div class="duplicate-warning">
+              <div class="duplicate-warning" data-testid="unyt-amount-duplicate-warning">
                 <sl-icon library="material" name="warning"></sl-icon>
                 ${getCopy("trade-interactions-units-cannot-be-duplicated")}
               </div>

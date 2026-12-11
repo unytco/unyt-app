@@ -446,7 +446,23 @@ describe("multi-amount-unit-input moving an amount without drag and drop", () =>
 
     expect(el.amounts.map((a: any) => a.type)).toEqual(["debit", "credit", "credit"]);
     expect(changed).toHaveBeenCalledOnce();
-    expect(el.shadowRoot.querySelector(".duplicate-warning")).not.toBeNull();
+    expect(
+      el.shadowRoot.querySelector('[data-testid="unyt-amount-duplicate-warning"]')
+    ).not.toBeNull();
+  });
+
+  it("offers no move on a disabled form, nor on one that takes a single amount", async () => {
+    const amounts = [
+      { amount: "10", unit: ZF, type: "debit" },
+      { amount: "5", unit: HF, type: "credit" },
+    ];
+    const open = await mount({ visibleSections: "both", amounts });
+    const disabled = await mount({ visibleSections: "both", disabled: true, amounts });
+    const single = await mount({ visibleSections: "both", allowMultiple: false, amounts });
+
+    expect(moveButtons(open)).toHaveLength(2);
+    expect(moveButtons(disabled)).toEqual([]);
+    expect(moveButtons(single)).toEqual([]);
   });
 
   it("offers no move that would empty a side the form needs, nor on a form with one side", async () => {

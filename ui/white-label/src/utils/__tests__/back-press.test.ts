@@ -2,39 +2,39 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@shoelace-style/shoelace/dist/components/dialog/dialog.js";
 import "@shoelace-style/shoelace/dist/components/dropdown/dropdown.js";
 
-type Handler = (press: { canGoBack: boolean }) => boolean;
-const { handlers } = vi.hoisted(() => ({ handlers: [] as Handler[] }));
-vi.mock("../platform", () => ({
-  onBackPress: (handle: Handler) => {
-    handlers.push(handle);
-    return () => handlers.splice(handlers.indexOf(handle), 1);
-  },
+vi.mock("../platform", async () => ({
+  onBackPress: (await import("../../__test-utils__/back-press")).onBackPress,
 }));
 
+import { backHandlers, pressBack } from "../../__test-utils__/back-press";
 import { BackPressController, closePopupsOnBack } from "../back-press";
 
-/** What the platform does with a press: newest handler first. */
-function pressBack(): boolean {
-  return [...handlers].reverse().some(handle => handle({ canGoBack: false }));
-}
-
-async function openDialog(): Promise<any> {
+async function openDialog(parent: Element = document.body): Promise<any> {
   const dialog: any = document.createElement("sl-dialog");
-  document.body.appendChild(dialog);
+  parent.appendChild(dialog);
   await dialog.updateComplete;
+  const before = backHandlers.length;
   // `show()` waits for an animation the test DOM never ends; opening emits `sl-show` at once.
   dialog.open = true;
   await dialog.updateComplete;
-  await vi.waitFor(() => expect(handlers).toHaveLength(startupHandlers + 1));
+  await vi.waitFor(() => expect(backHandlers).toHaveLength(before + 1));
+  return dialog;
+}
+
+async function renderedOpen(parent: Element | ShadowRoot = document.body): Promise<any> {
+  const dialog: any = document.createElement("sl-dialog");
+  dialog.open = true;
+  parent.appendChild(dialog);
+  await dialog.updateComplete;
   return dialog;
 }
 
 closePopupsOnBack();
-const startupHandlers = handlers.length;
+const startupHandlers = backHandlers.length;
 
 afterEach(() => {
   document.body.innerHTML = "";
-  handlers.length = startupHandlers;
+  backHandlers.length = startupHandlers;
 });
 
 describe("closePopupsOnBack", () => {
@@ -46,11 +46,18 @@ describe("closePopupsOnBack", () => {
     expect(pressBack()).toBe(false);
   });
 
-  it("closes a dialog rendered already open, which sends no sl-show", async () => {
-    const dialog: any = document.createElement("sl-dialog");
-    dialog.open = true;
-    document.body.appendChild(dialog);
-    await dialog.updateComplete;
+  it("closes the last of the dialogs rendered already open, which send no sl-show", async () => {
+    const first = await renderedOpen();
+    const last = await renderedOpen();
+
+    expect(pressBack()).toBe(true);
+    expect([first.open, last.open]).toEqual([true, false]);
+  });
+
+  it("finds a dialog rendered already open inside a component's shadow root", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dialog = await renderedOpen(host.attachShadow({ mode: "open" }));
 
     expect(pressBack()).toBe(true);
     expect(dialog.open).toBe(false);
@@ -63,11 +70,30 @@ describe("closePopupsOnBack", () => {
     dialog.appendChild(dropdown);
     await dropdown.updateComplete;
     dropdown.open = true;
-    await vi.waitFor(() => expect(handlers).toHaveLength(startupHandlers + 2));
+    await vi.waitFor(() => expect(backHandlers).toHaveLength(startupHandlers + 2));
 
     expect(pressBack()).toBe(true);
     await vi.waitFor(() => expect(dropdown.open).toBe(false));
     expect(dialog.open).toBe(true);
+  });
+
+  it("closes a dialog opened again first, even when another opened in between", async () => {
+    const reopened = await openDialog();
+    const other = await openDialog();
+    reopened.open = false;
+    await reopened.updateComplete;
+    reopened.open = true;
+    await reopened.updateComplete;
+
+    expect(pressBack()).toBe(true);
+    expect([reopened.open, other.open]).toEqual([false, true]);
+  });
+
+  it("leaves the press to the app when the open dialog left the page", async () => {
+    const dialog = await openDialog();
+    dialog.remove();
+
+    expect(pressBack()).toBe(false);
   });
 
   it("keeps the press when the dialog refuses to close, as it does with Escape", async () => {
@@ -94,6 +120,6 @@ describe("BackPressController", () => {
     expect(close).toHaveBeenCalledOnce();
 
     controller.hostUpdated();
-    expect(handlers).toHaveLength(startupHandlers);
+    expect(backHandlers).toHaveLength(startupHandlers);
   });
 });
