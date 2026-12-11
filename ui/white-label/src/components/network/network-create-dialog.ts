@@ -8,6 +8,7 @@ import { joiningService, type ProvisionResponse } from "../../services/client/jo
 import { migrationModeService } from "../../services/migration-mode-service";
 import { devFeaturesEnabled } from "../../services/dev-features";
 import { sharedVars } from "../../styles/global-vars";
+import { BackPressController } from "../../utils/back-press";
 import type { AllianceDnaProps } from "../../utils/network-joining-info";
 import { fillCopy, getCopy } from "../../copy/copy";
 import "../runtime/joining-view";
@@ -26,6 +27,12 @@ export class NetworkCreateDialog extends LitElement {
   @state() private _joiningServiceUrl = "";
   @state() private _isSubmitting = false;
   @state() private _error = "";
+
+  private _back = new BackPressController(
+    this,
+    () => this.open,
+    () => this._close()
+  );
 
   static override styles = [
     sharedVars,

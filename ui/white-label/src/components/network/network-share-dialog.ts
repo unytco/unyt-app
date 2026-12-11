@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { networkManager, type NetworkInfo } from "../../services/client/network-manager";
 import { CopyController } from "../../utils/copy-controller";
+import { BackPressController } from "../../utils/back-press";
 import { getCopy } from "../../copy/copy";
 import { sharedVars } from "../../styles/global-vars";
 
@@ -11,6 +12,11 @@ export class NetworkShareDialog extends LitElement {
   @property({ type: Object }) network: NetworkInfo | null = null;
 
   private _copy = new CopyController(this);
+  private _back = new BackPressController(
+    this,
+    () => this.open && !!this.network,
+    () => this._close()
+  );
   @state() private _joiningCode = "";
   @state() private _codeError = "";
   @state() private _loading = false;

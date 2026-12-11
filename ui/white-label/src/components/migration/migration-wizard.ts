@@ -27,6 +27,7 @@ import {
 import { migrationModeService } from "../../services/migration-mode-service";
 import { unitByIndex } from "../../utils/formatters";
 import { CopyController } from "../../utils/copy-controller";
+import { BackPressController } from "../../utils/back-press";
 import { openExternal } from "../../utils/open-external";
 import { sessionManager } from "../../services/client/session-manager";
 import { networkManager } from "../../services/client/network-manager";
@@ -103,6 +104,13 @@ export class MigrationWizard extends LitElement {
   @state() private loading = false;
 
   private _copy = new CopyController(this);
+  private _back = new BackPressController(
+    this,
+    () => true,
+    () => {
+      if (!this._ceremonyInFlight) this._close();
+    }
+  );
   private originalAppId = "";
   private disposed = false;
   // Monotonic owner of the shared `loading` flag: each `_enterNetwork` claims
@@ -229,6 +237,11 @@ export class MigrationWizard extends LitElement {
 
   private _close() {
     this.dispatchEvent(new CustomEvent("close", { bubbles: true, composed: true }));
+  }
+
+  /** Dismissing the wizard now would drop the notary approvals, or the result of a chain close already sent. */
+  private get _ceremonyInFlight(): boolean {
+    return this.runs.some(r => r.status === "checking" || r.status === "closing");
   }
 
   /** W2 "Begin migration": locks the app (browse-only from here on), then enters
@@ -788,17 +801,14 @@ export class MigrationWizard extends LitElement {
   }
 
   override render() {
-    // No ✕ while a network is checking or closing: dismissing the wizard then
-    // drops the notary approvals, or the result of a chain close already sent.
-    // The ✕ returns between networks and on the done screen; the overlay never
-    // closes on outside clicks.
-    const ceremonyInFlight = this.runs.some(r => r.status === "checking" || r.status === "closing");
+    // No ✕ while a ceremony is in flight. It returns between networks and on the done
+    // screen; the overlay never closes on outside clicks.
     return html`
       <div class="overlay">
         <div class="wizard" data-testid="unyt-migration-wizard">
           <header>
             <span class="title">${getCopy("migrate")} ${APP_NAME}</span>
-            ${ceremonyInFlight
+            ${this._ceremonyInFlight
               ? ""
               : html`<sl-button
                   variant="text"

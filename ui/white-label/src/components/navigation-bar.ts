@@ -18,6 +18,7 @@ import { connectionService } from "../services";
 import { UiMode, showDeveloperFeatures, showPrototypeFeatures } from "../services/ui-mode";
 // import { isWeaveContext } from "@theweave/api";
 import { ResponsiveController } from "../utils/responsive-controller";
+import { BackPressController } from "../utils/back-press";
 
 @customElement("navigation-bar")
 export class NavigationBar extends SignalWatcher(LitElement) {
@@ -47,6 +48,11 @@ export class NavigationBar extends SignalWatcher(LitElement) {
   @state() private _lastAgentKey = "";
   @state() private agentKey: AgentPubKeyB64 = "";
   @state() private mobileMenuOpen = false;
+  private _back = new BackPressController(
+    this,
+    () => this.mobileMenuOpen && !this.isDashboard,
+    () => (this.mobileMenuOpen = false)
+  );
   @state() private adminMenuOpen = false;
   @state() private _unsubLocale: (() => void) | null = null;
   @state() private _indicatorStyle = { left: "0px", width: "0px", opacity: "0" };

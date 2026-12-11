@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- UI: **On Android, back closes the open dialog or menu before it leaves the screen.**
 - App: **On Android, the screen makes room for the keyboard, so the field you type in stays in view.**
 
 ### Added

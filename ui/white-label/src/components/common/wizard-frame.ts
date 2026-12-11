@@ -3,6 +3,7 @@ import { customElement, property } from "lit/decorators.js";
 import { sharedStyles } from "../../styles/global-css";
 import { wizardShellFrameStyles } from "./wizard-shell.styles";
 import { renderWizardShell, type WizardShellOverlayMode } from "./wizard-shell-inner";
+import { BackPressController } from "../../utils/back-press";
 
 export type WizardOverlayMode = WizardShellOverlayMode;
 
@@ -18,8 +19,18 @@ export class WizardFrame extends LitElement {
   @property({ type: String }) contentClass = "";
   @property({ type: Boolean }) scrollPadded = false;
 
+  private _back = new BackPressController(
+    this,
+    () => true,
+    () => this._requestEscape()
+  );
+
   private _onDialogCancel(e: Event) {
     e.preventDefault();
+    this._requestEscape();
+  }
+
+  private _requestEscape() {
     this.dispatchEvent(
       new CustomEvent("request-close", {
         bubbles: true,
