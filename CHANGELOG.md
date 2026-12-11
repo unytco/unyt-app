@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - UI: **On Android, back closes the open dialog or menu before it leaves the screen.**
+- UI: **Exporting history asks where to save the file, and names the file it saved.**
 - App: **On Android, the screen makes room for the keyboard, so the field you type in stays in view.**
 
 ### Added

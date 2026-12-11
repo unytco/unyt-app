@@ -4,6 +4,16 @@ vi.mock("../../services/db/contacts-db", () => ({
   contactsDB: { getContacts: vi.fn().mockResolvedValue([]) },
 }));
 
+const { invokeMock, inApp } = vi.hoisted(() => ({ invokeMock: vi.fn(), inApp: { value: false } }));
+vi.mock("@tauri-apps/api/core", async importOriginal => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  invoke: invokeMock,
+}));
+vi.mock("../conts", async importOriginal => ({
+  ...(await importOriginal<typeof import("../conts")>()),
+  isTauriContext: () => inApp.value,
+}));
+
 import { CSVExporter } from "../csv-exporter";
 import { contactsDB } from "../../services/db/contacts-db";
 import { TransactionType, type Transaction, type Units } from "../../types/transactions";
@@ -114,5 +124,21 @@ describe("CSV: quotes", () => {
     expect(row![header!.indexOf("Smart Agreement")]).toBe('Pay "rent"');
     expect(row![header!.indexOf("Counterparty")]).toBe('Ann "the payer"');
     expect(row![header!.indexOf("Note")]).toBe('for "May"');
+  });
+});
+
+describe("CSV: saving in the app", () => {
+  it("asks where to save through save_text_file, since a WebView drops a download link", async () => {
+    inApp.value = true;
+    invokeMock.mockResolvedValueOnce({ outcome: "saved", file_name: "history.csv" });
+    const exporter = new CSVExporter({ myPubKey: VIEWER } as any, UNITS, []);
+
+    const saved = await exporter.downloadCSV([acceptWithFees({})], { filename: "history.csv" });
+
+    expect(saved).toEqual({ outcome: "saved", file_name: "history.csv" });
+    expect(invokeMock).toHaveBeenCalledWith("save_text_file", {
+      fileName: "history.csv",
+      contents: await exporter.convertToCSV([acceptWithFees({})]),
+    });
   });
 });
