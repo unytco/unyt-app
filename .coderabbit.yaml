@@ -48,7 +48,7 @@ reviews:
       instructions: |
         Integrity zome code. Every peer runs it to decide what is valid, and its compiled
         bytes set the DNA hash: any change here makes a different network.
-        - The pull request must say at the top that the DNA hash changes, and must update
+        - The pull request must answer "changed" on its "DNA hash:" line and update
           dnas/alliance/build-hashes. Flag it if either is missing.
         - Validation must be deterministic and depend only on the op and data it may fetch;
           no system time, randomness or local state.
@@ -60,8 +60,9 @@ reviews:
           usually a sweettest.
     - path: "dnas/**/workdir/dna.yaml"
       instructions: |
-        Changes the DNA hash. Same requirements as integrity zome changes: say so in the
-        pull request and update dnas/alliance/build-hashes.
+        Changes the DNA hash. Same requirements as integrity zome changes: answer
+        "changed" on the pull request's "DNA hash:" line and update
+        dnas/alliance/build-hashes.
     - path: "dnas/**/zomes/coordinator/**"
       instructions: |
         Coordinator zome. It can change without a new network, but must keep working
@@ -151,17 +152,17 @@ reviews:
           The DNA inputs are: files under dnas/**/zomes/integrity/, dnas/**/workdir/dna.yaml,
           the holonix or runtime-tauri inputs in flake.nix, their locked revisions in
           flake.lock, and the build:zomes script in package.json.
+          Read the "DNA hash:" line in the pull request description.
           Pass if the pull request changes none of the DNA inputs and does not change
-          dnas/alliance/build-hashes.
-          If it changes dnas/alliance/build-hashes, pass only if the description says the
-          DNA hash changes.
+          dnas/alliance/build-hashes; the line may then be empty.
+          If it changes dnas/alliance/build-hashes, pass only if the line says "changed".
           If it changes a DNA input but not dnas/alliance/build-hashes, pass only if the
-          description says the DNA hash does not change.
+          line says "unchanged".
       - name: AI use disclosed
         mode: warning
         instructions: |
-          Pass if the pull request description contains the AI line from the pull request
-          template, checked or unchecked. Fail if the template's checklist was deleted.
+          Pass if the pull request description has an "AI use:" line answered with "none"
+          or with which parts AI tools wrote. Fail if the line is missing or left empty.
       - name: Changelog for user-visible changes
         mode: warning
         instructions: |

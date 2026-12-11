@@ -56,7 +56,7 @@ While iterating, prefer `make unit-test` and single tests. Run sweettest before 
 
 ## Rules
 
-- **DNA hash.** Never change files under `dnas/alliance/zomes/integrity/`, `dnas/alliance/workdir/dna.yaml`, `flake.nix` pins, the Rust toolchain or the `build:zomes` flags without the human explicitly asking for a DNA change. When asked, run `make dna-hashes`, commit `dnas/alliance/build-hashes`, and say at the top of the pull request that the DNA hash changed.
+- **DNA hash.** Never change files under `dnas/alliance/zomes/integrity/`, `dnas/alliance/workdir/dna.yaml`, `flake.nix` pins, the Rust toolchain or the `build:zomes` flags without the human explicitly asking for a DNA change. When asked, run `make dna-hashes`, commit `dnas/alliance/build-hashes`, and answer `changed` on the pull request template's **DNA hash** line.
 - **Coordinator compatibility.** Coordinator changes must keep working against the current release's integrity zome.
 - **Money is exact.** Amounts are strings in unit maps (`{ "<unit index>": "<amount>" }`), never floats, from Rhai through Rust to the UI.
 - **Chain walks.** `hdi::chain::must_get_agent_activity` is banned by `clippy.toml`; use `rave_engine::helper_fn::walk_authors_chain` or `read_chain` as it says.
@@ -71,6 +71,6 @@ While iterating, prefer `make unit-test` and single tests. Run sweettest before 
 ## Working with the human
 
 - Keep pull request descriptions short: what changed, why, and how it was tested. No restating the diff.
-- Mark AI involvement in the pull request as the [AI Policy](./AI_POLICY.md) requires.
+- Answer the pull request template's **AI use** line as the [AI Policy](./AI_POLICY.md) requires, and leave its checklist for the human to tick: only they can confirm they reviewed the work.
 - Never post issue or pull request comments, or answer reviewers, on the human's behalf unless they explicitly ask in this session.
 - Report test results honestly: say what you ran, what passed, what you skipped, and why.
