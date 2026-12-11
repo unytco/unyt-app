@@ -83,6 +83,7 @@ fn main() {
         "save_text_file",
         "install_update",
         "move_task_to_back",
+        "fit_to_keyboard",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("tauri-build failed");

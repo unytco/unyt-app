@@ -169,9 +169,9 @@ export class NavigationBar extends SignalWatcher(LitElement) {
         left: 0;
         right: 0;
         z-index: 1000;
-        height: calc(60px + env(safe-area-inset-top, 0px));
+        height: calc(60px + var(--app-safe-area-top));
         margin: 0 24px;
-        padding-top: env(safe-area-inset-top, 0px);
+        padding-top: var(--app-safe-area-top);
       }
 
       .agent-sidebar-carot {

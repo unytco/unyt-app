@@ -19,6 +19,13 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 vi.mock("@tauri-apps/api/app", () => ({ onBackButtonPress: mockOnBackButtonPress }));
 
+const mockOnKeyboardShown = vi.fn();
+const mockOnKeyboardHidden = vi.fn();
+vi.mock("@saurl/tauri-plugin-safe-area-insets-css-api", () => ({
+  onKeyboardShown: mockOnKeyboardShown,
+  onKeyboardHidden: mockOnKeyboardHidden,
+}));
+
 type Press = (press: OnBackButtonPressPayload) => void;
 
 const LISTENER_KEY = "unyt-back-button-listener";
@@ -117,6 +124,26 @@ describe("an Android back press", () => {
   it("is not listened for off Android", async () => {
     await platform("linux");
     expect(mockOnBackButtonPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("the system bars and the keyboard", () => {
+  it("take the safe area plugin's insets on Android, and fit the page to each keyboard event", async () => {
+    await platform("android");
+    await vi.waitFor(() => expect(mockOnKeyboardHidden).toHaveBeenCalledTimes(1));
+
+    for (const keyboardEvent of [mockOnKeyboardShown, mockOnKeyboardHidden]) {
+      mockInvoke.mockClear();
+      keyboardEvent.mock.calls[0]![0]();
+      expect(mockInvoke).toHaveBeenCalledWith("fit_to_keyboard");
+    }
+  });
+
+  it("are left to the platform off Android", async () => {
+    await platform("linux");
+    await vi.dynamicImportSettled();
+    expect(mockOnKeyboardShown).not.toHaveBeenCalled();
+    expect(mockOnKeyboardHidden).not.toHaveBeenCalled();
   });
 });
 

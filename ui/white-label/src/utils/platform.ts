@@ -58,10 +58,20 @@ async function listenForBackPresses(): Promise<void> {
   sessionStorage.setItem(BACK_LISTENER_KEY, String(listener.channelId));
 }
 
+/** The safe area plugin's script sets `--safe-area-inset-top` and `--safe-area-inset-bottom`,
+ * since this WebView's `env()` leaves out the navigation bar. It loads only where the plugin runs,
+ * because elsewhere it waits for Tauri forever. */
+async function followSystemBarsAndKeyboard(): Promise<void> {
+  const safeArea = await import("@saurl/tauri-plugin-safe-area-insets-css-api");
+  const fit = () => invoke("fit_to_keyboard").catch(error => console.error("keyboard:", error));
+  await Promise.all([safeArea.onKeyboardShown(fit), safeArea.onKeyboardHidden(fit)]);
+}
+
 if (isAndroid()) {
   listenForBackPresses().catch(error =>
     console.error("back button: Android keeps its own handling:", error)
   );
+  followSystemBarsAndKeyboard().catch(error => console.error("system bars:", error));
 }
 
 /** Asks where to save `contents`, offering `fileName` and its file type. A failure rejects with

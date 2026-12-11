@@ -688,7 +688,7 @@ export class NetworkDashboard extends SignalWatcher(LitElement) {
 
       .fab-container {
         position: fixed;
-        bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(52px + var(--app-safe-area-bottom));
         right: 32px;
         z-index: 100;
       }

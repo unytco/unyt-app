@@ -2397,6 +2397,12 @@
           "markdownDescription": "Enables the export_agent_key command without any pre-configured scope."
         },
         {
+          "description": "Enables the fit_to_keyboard command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-fit-to-keyboard",
+          "markdownDescription": "Enables the fit_to_keyboard command without any pre-configured scope."
+        },
+        {
           "description": "Enables the generate_agent_key command without any pre-configured scope.",
           "type": "string",
           "const": "allow-generate-agent-key",
@@ -2605,6 +2611,12 @@
           "type": "string",
           "const": "deny-export-agent-key",
           "markdownDescription": "Denies the export_agent_key command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fit_to_keyboard command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-fit-to-keyboard",
+          "markdownDescription": "Denies the fit_to_keyboard command without any pre-configured scope."
         },
         {
           "description": "Denies the generate_agent_key command without any pre-configured scope.",

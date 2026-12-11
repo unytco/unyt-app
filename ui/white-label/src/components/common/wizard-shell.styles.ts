@@ -172,8 +172,8 @@ export const wizardShellFrameStyles = css`
     .wizard-content.step-confirmation {
       top: 0;
       height: 100%;
-      padding-top: env(safe-area-inset-top, 0px);
-      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-top: var(--app-safe-area-top);
+      padding-bottom: var(--app-safe-area-bottom);
     }
 
     .wizard-body {

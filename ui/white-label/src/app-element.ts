@@ -1184,7 +1184,7 @@ export class AppRoot extends SignalWatcher(LitElement) {
 
       .container {
         /* Fixed footer does not consume flex space; reserve its height so content borders stay visible */
-        --app-footer-reserve: calc(56px + env(safe-area-inset-bottom, 0px));
+        --app-footer-reserve: calc(56px + var(--app-safe-area-bottom));
         display: flex;
         flex-direction: column;
         height: 100vh;
@@ -1331,10 +1331,10 @@ export class AppRoot extends SignalWatcher(LitElement) {
         left: 0;
         right: 0;
         width: 100%;
-        height: calc(40px + env(safe-area-inset-bottom, 0px));
+        height: calc(40px + var(--app-safe-area-bottom));
         box-sizing: border-box;
         z-index: 1000;
-        padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: calc(14px + var(--app-safe-area-bottom));
       }
 
       .footer-content {
@@ -1353,7 +1353,7 @@ export class AppRoot extends SignalWatcher(LitElement) {
       /* Light status bar icons need a dark strip under them. The banner carries it when shown,
          else the navigation bar does. */
       migration-update-banner {
-        border-top: env(safe-area-inset-top, 0px) solid var(--sl-color-neutral-700);
+        border-top: var(--app-safe-area-top) solid var(--sl-color-neutral-700);
       }
 
       migration-update-banner + navigation-bar {

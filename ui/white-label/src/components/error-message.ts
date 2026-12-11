@@ -77,7 +77,7 @@ export class ErrorMessage extends LitElement {
       /* Position below navbar (60px + safe area) to avoid overlap with Dashboard/tabs */
       Object.assign(portal.style, {
         position: "fixed",
-        top: "calc(60px + env(safe-area-inset-top, 0px))",
+        top: "calc(60px + var(--app-safe-area-top))",
         left: "0",
         right: "0",
         zIndex: "10006",

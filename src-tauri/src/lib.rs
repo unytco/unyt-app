@@ -80,6 +80,8 @@ pub fn run() {
         updater::install_update,
         #[cfg(target_os = "android")]
         android::move_task_to_back,
+        #[cfg(target_os = "android")]
+        android::fit_to_keyboard,
     ]);
     // Every restart, the updater's included, starts the new process with this `Env`'s arguments.
     builder = builder.manage(deep_link::without_link_args(tauri::Env::default()));
