@@ -727,6 +727,10 @@ describe("the rideshare map loads only in the rideshare release", () => {
   });
 });
 
+it("a style keeps clear of the system bars through the app's values, since Android's env() leaves out the navigation bar", () => {
+  expect(offenders(/env\(\s*safe-area-inset/)).toEqual([]);
+});
+
 describe("nothing the app ships is fetched from unpkg", () => {
   const shipped = {
     ...Object.fromEntries(productionSources),

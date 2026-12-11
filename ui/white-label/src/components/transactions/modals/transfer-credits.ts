@@ -261,8 +261,8 @@ export class TransferCredits extends LiveLitElement {
         }
 
         sl-dialog::part(panel) {
-          margin-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
-          max-height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+          margin-block: var(--app-safe-area-top) var(--app-safe-area-bottom);
+          max-height: calc(100% - var(--app-safe-area-top) - var(--app-safe-area-bottom));
         }
 
         sl-dialog::part(body) {
