@@ -88,7 +88,7 @@ A Unyt network is defined by its DNA hash. Anything that changes the hash makes 
 
 Coordinator zomes (`dnas/alliance/zomes/coordinator/`) can change without a new network, but they must keep working against the DNA of the current release.
 
-CI checks the hashes against `dnas/alliance/build-hashes`. If your change alters the DNA on purpose, run `make dna-hashes`, commit the updated file, and say so at the top of your pull request. Upgrading Holochain or Holonix is a release task the maintainers coordinate; please don't include it in other changes.
+CI checks the hashes against `dnas/alliance/build-hashes`. If your change alters the DNA on purpose, run `make dna-hashes`, commit the updated file, and answer `changed` on the pull request template's **DNA hash** line. Upgrading Holochain or Holonix is a release task the maintainers coordinate; please don't include it in other changes.
 
 Rules for Smart Agreement code that runs in the DNA (exact string amounts, never floats; deterministic execution) are in the library's [rules](https://github.com/unytco/smart_agreement_library/blob/main/docs/smart_agreement_rules.md).
 
@@ -98,7 +98,7 @@ Rules for Smart Agreement code that runs in the DNA (exact string amounts, never
 2. Use [Conventional Commits](https://www.conventionalcommits.org/) for the pull request title (`fix:`, `feat:`, `docs:`, `test:`, `refactor:`, `chore:`); pull requests are squash-merged under that title.
 3. Add a line to the `## [Unreleased]` section of [CHANGELOG.md](./CHANGELOG.md) for anything a user would notice, under Fixed, Added or Changed, prefixed with the part it affects (`App:`, `UI:`, `DNA:`, `CLI:`). Leave out internal changes. `rave_engine` and `unyt_cli` keep their own changelogs in their crate folders.
 4. Before opening the pull request, run `cargo fmt`, `make ui-lint`, and the tests for the levels you touched.
-5. Fill in the pull request template, including AI disclosure.
+5. Fill in the pull request template: answer its **DNA hash** and **AI use** lines, and tick each checklist item once it is true.
 
 Review is a conversation: reviewers may push small fixes to your branch, and you are welcome to question their suggestions.
 
