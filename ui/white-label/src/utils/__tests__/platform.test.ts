@@ -128,7 +128,7 @@ describe("an Android back press", () => {
 });
 
 describe("the system bars and the keyboard", () => {
-  it("take the safe area plugin's insets on Android, and fit the page to each keyboard event", async () => {
+  it("load the safe area plugin on Android, and fit the page to each keyboard event", async () => {
     await platform("android");
     await vi.waitFor(() => expect(mockOnKeyboardHidden).toHaveBeenCalledTimes(1));
 

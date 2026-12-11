@@ -17,16 +17,15 @@ pub fn move_task_to_back(webview: tauri::Webview) -> Result<(), String> {
 }
 
 /// Ends the webview at the top of the keyboard, or at the bottom of the screen when the keyboard
-/// is down. An edge-to-edge window keeps its size when the keyboard opens, so the UI calls this
-/// on each keyboard event the safe area plugin sends.
+/// is down, since an edge-to-edge window keeps its size when the keyboard opens.
 #[tauri::command]
 pub fn fit_to_keyboard(webview: tauri::Webview) -> Result<(), String> {
     webview
         .with_webview(|webview| {
             webview.jni_handle().exec(|env, _, webview| {
                 let fitted = (|| -> Result<(), Box<dyn std::error::Error>> {
-                    // Android 10 and older have no keyboard inset to read, so the page keeps its
-                    // full height there.
+                    // WindowInsets.Type.ime() exists from Android 11, so older versions keep the
+                    // page at full height.
                     let sdk = env.get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?;
                     if sdk.i()? < 30 {
                         return Ok(());

@@ -14,8 +14,8 @@ const backHandlers: { handle: BackHandler }[] = [];
 
 /**
  * Offers each Android back press to the newest handler first, then to older ones. A press none
- * uses does what Tauri does with no listener: back one page while there is one, else the app
- * goes to the background. Returns the unsubscribe.
+ * uses goes back one page while the page has one, else sends the app to the background. Returns
+ * the unsubscribe.
  */
 export function onBackPress(handle: BackHandler): () => void {
   const subscription = { handle };
@@ -58,10 +58,10 @@ async function listenForBackPresses(): Promise<void> {
   sessionStorage.setItem(BACK_LISTENER_KEY, String(listener.channelId));
 }
 
-/** The safe area plugin's script sets `--safe-area-inset-top` and `--safe-area-inset-bottom`,
- * since this WebView's `env()` leaves out the navigation bar. It loads only where the plugin runs,
- * because elsewhere it waits for Tauri forever. */
-async function followSystemBarsAndKeyboard(): Promise<void> {
+/** Importing the safe area plugin's package sets `--safe-area-inset-top` and
+ * `--safe-area-inset-bottom`. Only Android imports it: outside Tauri the package polls for Tauri
+ * forever, and desktop has no such plugin. */
+async function fitToSystemBarsAndKeyboard(): Promise<void> {
   const safeArea = await import("@saurl/tauri-plugin-safe-area-insets-css-api");
   const fit = () => invoke("fit_to_keyboard").catch(error => console.error("keyboard:", error));
   await Promise.all([safeArea.onKeyboardShown(fit), safeArea.onKeyboardHidden(fit)]);
@@ -71,7 +71,7 @@ if (isAndroid()) {
   listenForBackPresses().catch(error =>
     console.error("back button: Android keeps its own handling:", error)
   );
-  followSystemBarsAndKeyboard().catch(error => console.error("system bars:", error));
+  fitToSystemBarsAndKeyboard().catch(error => console.error("safe area plugin:", error));
 }
 
 /** Asks where to save `contents`, offering `fileName` and its file type. A failure rejects with
