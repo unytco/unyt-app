@@ -169,9 +169,9 @@ export class NavigationBar extends SignalWatcher(LitElement) {
         left: 0;
         right: 0;
         z-index: 1000;
-        height: 60px;
+        height: calc(60px + env(safe-area-inset-top, 0px));
         margin: 0 24px;
-        padding-top: env(safe-area-inset-top);
+        padding-top: env(safe-area-inset-top, 0px);
       }
 
       .agent-sidebar-carot {
@@ -346,6 +346,18 @@ export class NavigationBar extends SignalWatcher(LitElement) {
 
       .check-updates-btn:hover {
         color: var(--sl-color-neutral-0);
+      }
+
+      @media (max-width: 425px) {
+        .check-updates-btn {
+          width: 44px;
+          height: 44px;
+        }
+
+        .settings-button {
+          padding: 10px;
+          margin: -10px;
+        }
       }
 
       .user-button {

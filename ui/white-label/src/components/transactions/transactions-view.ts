@@ -60,7 +60,7 @@ import "./modals/transfer-out";
 import "./modals/swap-hot-to-hf";
 import "./shared/dot-grid";
 
-import { getCopy } from "../../copy/copy";
+import { fillCopy, getCopy } from "../../copy/copy";
 import { registerForLocaleRefresh } from "../../copy/locale-refresh";
 import { agreementService } from "../../services/components/agreement/agreement-service";
 import { AgreementRequiredAction, TransactionType } from "../../types/transactions";
@@ -329,6 +329,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
                   <sl-button slot="trigger" variant="secondary" caret>
                     <sl-icon library="material" name="action_key"></sl-icon>
                     <sl-icon slot="suffix" library="material" name="action_key"></sl-icon>
+                    <span class="visually-hidden">${getCopy("agreements")}</span>
                   </sl-button>
                   <sl-menu>
                     <sl-menu-item @click=${() => this._handleSelectAgreementActions("execute")}>
@@ -356,6 +357,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
           <sl-dropdown hoist class="bridges-dropdown">
             <sl-button slot="trigger" variant="success" caret>
               <sl-icon slot="prefix" library="material" name="looks"></sl-icon>
+              <span class="action-word">${getCopy("transfer")}</span>
             </sl-button>
             <sl-menu>
               <sl-menu-item @click=${this._handleTransferOut}>
@@ -373,6 +375,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
           <sl-dropdown hoist class="transaction-dropdown">
             <sl-button slot="trigger" variant="primary" caret>
               <sl-icon slot="prefix" library="material" name="toll"></sl-icon>
+              <span class="action-word">${getCopy("pay")}</span>
             </sl-button>
             <sl-menu>
               ${IS_RIDESHARE_RELEASE()
@@ -1406,7 +1409,11 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
           <div class="section-header">
             <h3>${getCopy("interactions-table-title")}</h3>
             ${this._showActionable
-              ? html`<div
+              ? html`<button
+                  type="button"
+                  aria-label=${fillCopy("refresh-section", {
+                    section: getCopy("interactions-table-title"),
+                  })}
                   class="section-header-action refresh ${this._actionSpinActive ? "spinning" : ""}"
                   @click=${async (e: Event) => {
                     e.stopPropagation();
@@ -1430,10 +1437,13 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
                     name="refresh"
                     @animationiteration=${this._onActionSpinIter}
                   ></sl-icon>
-                </div>`
+                </button>`
               : nothing}
           </div>
-          <div
+          <button
+            type="button"
+            aria-label=${getCopy("interactions-table-title")}
+            aria-expanded=${this._showActionable ? "true" : "false"}
             class="section-header-action caret"
             @click=${() => (this._showActionable = !this._showActionable)}
           >
@@ -1442,7 +1452,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
               library="material"
               name="arrow_drop_down"
             ></sl-icon>
-          </div>
+          </button>
         </div>
 
         <!-- toast -->
@@ -1795,7 +1805,17 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
                                 </div>
                               </div>
                               <div class="card-right">
-                                <div class="card-actions">${actionButtons(tx)}</div>
+                                <div class="card-actions">
+                                  ${tx.completeness === "Unverified"
+                                    ? actionButtons(tx)
+                                    : html`<sl-button
+                                        class="card-review"
+                                        size="small"
+                                        variant="primary"
+                                        data-testid="unyt-action-review"
+                                        >${getCopy("review")}</sl-button
+                                      >`}
+                                </div>
                               </div>
                             </div>
                           `;
@@ -1846,7 +1866,11 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
           <div class="section-header">
             <h3>${getCopy("watched-table-title")}</h3>
             ${this._showWatchedV2
-              ? html`<div
+              ? html`<button
+                  type="button"
+                  aria-label=${fillCopy("refresh-section", {
+                    section: getCopy("watched-table-title"),
+                  })}
                   class="section-header-action refresh ${this._watchV2SpinActive ? "spinning" : ""}"
                   @click=${async (e: Event) => {
                     e.stopPropagation();
@@ -1874,10 +1898,13 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
                     name="refresh"
                     @animationiteration=${this._onWatchV2SpinIter}
                   ></sl-icon>
-                </div>`
+                </button>`
               : nothing}
           </div>
-          <div
+          <button
+            type="button"
+            aria-label=${getCopy("watched-table-title")}
+            aria-expanded=${this._showWatchedV2 ? "true" : "false"}
             class="section-header-action caret"
             @click=${() => (this._showWatchedV2 = !this._showWatchedV2)}
           >
@@ -1886,7 +1913,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
               library="material"
               name="arrow_drop_down"
             ></sl-icon>
-          </div>
+          </button>
         </div>
         <div class="section-body ${this._showWatchedV2 ? "expanded" : ""}">
           <div class="section-body-inner">
@@ -1917,7 +1944,11 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
           <div class="section-header">
             <h3>${getCopy("recent-table-title")}</h3>
             ${this._showCompletedV2
-              ? html`<div
+              ? html`<button
+                  type="button"
+                  aria-label=${fillCopy("refresh-section", {
+                    section: getCopy("recent-table-title"),
+                  })}
                   class="section-header-action refresh ${this._historyV2SpinActive
                     ? "spinning"
                     : ""}"
@@ -1947,7 +1978,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
                     name="refresh"
                     @animationiteration=${this._onHistoryV2SpinIter}
                   ></sl-icon>
-                </div>`
+                </button>`
               : nothing}
           </div>
           ${this._showCompletedV2
@@ -1960,10 +1991,16 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
                 <div class="mobile-actions">
                   <sl-button variant="secondary" size="small" @click=${() => page("/history")}>
                     <sl-icon slot="suffix" library="material" name="chevron_right"></sl-icon>
+                    <span slot="suffix" class="visually-hidden"
+                      >${getCopy("see-full-history")}</span
+                    >
                   </sl-button>
                 </div>`
             : nothing}
-          <div
+          <button
+            type="button"
+            aria-label=${getCopy("recent-table-title")}
+            aria-expanded=${this._showCompletedV2 ? "true" : "false"}
             class="section-header-action caret"
             @click=${() => (this._showCompletedV2 = !this._showCompletedV2)}
           >
@@ -1972,7 +2009,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
               library="material"
               name="arrow_drop_down"
             ></sl-icon>
-          </div>
+          </button>
         </div>
         <div class="section-body ${this._showCompletedV2 ? "expanded" : ""}">
           <div class="section-body-inner">
@@ -2455,6 +2492,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
         <sl-button class="swap-btn" @click=${this._handleSwap}>
           <sl-icon slot="prefix" library="material" name="arrow-left-right"></sl-icon>
           <span class="swap-btn-label">${label}</span>
+          <span class="action-word">${getCopy("swap")}</span>
         </sl-button>
       </sl-tooltip>
     `;

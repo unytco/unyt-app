@@ -381,6 +381,15 @@ export class MigrationUpdateModal extends SignalWatcher(LitElement) {
         background: rgba(255, 255, 255, 0.1);
       }
 
+      @media (max-width: 425px) {
+        .dialog-close {
+          top: 4px;
+          right: 4px;
+          width: 44px;
+          height: 44px;
+        }
+      }
+
       h2 {
         margin: 0 0 8px;
         font-size: 20px;

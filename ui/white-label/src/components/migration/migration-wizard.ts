@@ -860,6 +860,11 @@ export class MigrationWizard extends LitElement {
         overflow-y: auto;
         padding: 2rem;
       }
+      @media (max-width: 425px) {
+        .wizard {
+          padding: 1.25rem;
+        }
+      }
       .title {
         color: #fff;
       }
@@ -895,6 +900,7 @@ export class MigrationWizard extends LitElement {
       }
       .actions {
         display: flex;
+        flex-wrap: wrap;
         justify-content: flex-end;
         gap: 0.5rem;
         margin-top: 0.5rem;

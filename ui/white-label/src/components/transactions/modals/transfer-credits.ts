@@ -252,6 +252,27 @@ export class TransferCredits extends LiveLitElement {
           gap: 8px;
         }
       }
+
+      /* A phone with its keyboard up: the form gets the height, not the chrome around it. */
+      @media (max-width: 768px) and (max-height: 560px) {
+        sl-dialog {
+          --header-spacing: var(--sl-spacing-x-small) var(--sl-spacing-medium);
+          --footer-spacing: var(--sl-spacing-x-small) var(--sl-spacing-medium);
+        }
+
+        sl-dialog::part(panel) {
+          margin-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+          max-height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        }
+
+        sl-dialog::part(body) {
+          max-height: none;
+        }
+
+        .modal-description {
+          display: none;
+        }
+      }
     `,
     customStyles,
   ];

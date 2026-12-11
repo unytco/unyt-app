@@ -426,6 +426,22 @@ export class NetworkJoinDialog extends SignalWatcher(LitElement) {
         text-align: right;
       }
 
+      @media (max-width: 425px) {
+        .dialog-close {
+          top: 4px;
+          right: 4px;
+          width: 44px;
+          height: 44px;
+        }
+
+        .preview-value {
+          min-width: 0;
+          white-space: normal;
+          word-break: break-all;
+          text-align: right;
+        }
+      }
+
       .preview-card .error-msg {
         margin: 8px 0 0;
       }

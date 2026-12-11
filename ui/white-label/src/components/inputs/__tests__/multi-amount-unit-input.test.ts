@@ -421,3 +421,49 @@ describe("multi-amount-unit-input rows a link filled", () => {
     expect(fetchSpy).toHaveBeenCalled();
   });
 });
+
+describe("multi-amount-unit-input moving an amount without drag and drop", () => {
+  const moveButtons = (el: any): HTMLElement[] => [
+    ...el.shadowRoot.querySelectorAll('[data-testid="unyt-amount-move"]'),
+  ];
+
+  it("moves an amount to the other side, and warns when that side holds its unit already", async () => {
+    const el = await mount({
+      visibleSections: "both",
+      allowMultiple: true,
+      amounts: [
+        { amount: "10", unit: ZF, type: "debit" },
+        { amount: "5", unit: HF, type: "debit" },
+        { amount: "2", unit: ZF, type: "credit" },
+      ],
+    });
+    const changed = vi.fn();
+    el.addEventListener("amounts-change", changed);
+
+    moveButtons(el)[0]!.click();
+    moveButtons(el)[1]!.click();
+    await el.updateComplete;
+
+    expect(el.amounts.map((a: any) => a.type)).toEqual(["debit", "credit", "credit"]);
+    expect(changed).toHaveBeenCalledOnce();
+    expect(el.shadowRoot.querySelector(".duplicate-warning")).not.toBeNull();
+  });
+
+  it("offers no move that would empty a side the form needs, nor on a form with one side", async () => {
+    const twoSided = await mount({
+      visibleSections: "both",
+      requireBothCreditAndDebit: true,
+      amounts: [
+        { amount: "10", unit: ZF, type: "debit" },
+        { amount: "5", unit: HF, type: "credit" },
+      ],
+    });
+    const oneSided = await mount({
+      visibleSections: "debit",
+      amounts: [{ amount: "10", unit: ZF, type: "debit" }],
+    });
+
+    expect(moveButtons(twoSided)).toEqual([]);
+    expect(moveButtons(oneSided)).toEqual([]);
+  });
+});

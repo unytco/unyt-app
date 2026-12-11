@@ -166,6 +166,12 @@ export class NetworkCreateDialog extends LitElement {
         background: rgba(255, 255, 255, 0.15);
       }
 
+      /* Above .locked-overlay, so a locked dialog can still be cancelled. */
+      .btn.cancel {
+        position: relative;
+        z-index: 6;
+      }
+
       .error-msg {
         color: #ff4d4d;
         font-size: 13px;
@@ -468,7 +474,7 @@ export class NetworkCreateDialog extends LitElement {
       ${this._error ? html`<div class="error-msg">${this._error}</div>` : nothing}
 
       <div class="btn-row">
-        <button class="btn secondary" @click=${this._close}>${getCopy("cancel")}</button>
+        <button class="btn secondary cancel" @click=${this._close}>${getCopy("cancel")}</button>
         <button class="btn primary" ?disabled=${this._isSubmitting} @click=${this._handleCreate}>
           ${this._isSubmitting ? getCopy("creating") : getCopy("create-network")}
         </button>

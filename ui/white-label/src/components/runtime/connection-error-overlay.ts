@@ -3,6 +3,7 @@ import { customElement, property } from "lit/decorators.js";
 import { invoke } from "@tauri-apps/api/core";
 import { BACKEND_COMMANDS, RuntimeStatus, RUNTIME_STATUS } from "../../types/runtime";
 import { isTauriContext } from "../../utils/conts";
+import { isAndroid } from "../../utils/platform";
 import { runtimeComponentStyles, translucentOverlayStyles } from "../../styles/runtime-boot.styles";
 import { sharedVars } from "../../styles/global-vars";
 import { getCopy } from "../../copy/copy";
@@ -69,6 +70,7 @@ export class ConnectionErrorOverlay extends LitElement {
         padding: 40px;
         max-width: 500px;
         width: 90%;
+        box-sizing: border-box;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -105,6 +107,7 @@ export class ConnectionErrorOverlay extends LitElement {
         background: rgba(0, 0, 0, 0.3);
         border-radius: 8px;
         width: 100%;
+        box-sizing: border-box;
       }
 
       .actions {
@@ -116,6 +119,7 @@ export class ConnectionErrorOverlay extends LitElement {
       }
 
       .btn {
+        min-height: 44px;
         padding: 10px 24px;
         border-radius: 8px;
         font-weight: 600;
@@ -142,6 +146,17 @@ export class ConnectionErrorOverlay extends LitElement {
 
       .btn-secondary:hover {
         background: rgba(255, 255, 255, 0.2);
+      }
+
+      @media (max-width: 425px) {
+        .error-card {
+          padding: 24px 16px;
+          gap: 16px;
+        }
+
+        .status-container {
+          padding: 12px;
+        }
       }
     `,
   ];
@@ -196,9 +211,13 @@ export class ConnectionErrorOverlay extends LitElement {
         </div>
 
         <div class="actions">
-          ${isTauriContext()
+          ${isTauriContext() && !isAndroid()
             ? html`
-                <button class="btn btn-secondary" @click=${this.openLogsFolder}>
+                <button
+                  class="btn btn-secondary"
+                  data-testid="unyt-open-logs-folder"
+                  @click=${this.openLogsFolder}
+                >
                   ${getCopy("open-logs-folder")}
                 </button>
               `

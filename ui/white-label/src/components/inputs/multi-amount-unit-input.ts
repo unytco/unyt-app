@@ -463,6 +463,50 @@ export class MultiAmountUnitInput extends LiveLitElement {
         font-size: 0.875rem;
       }
 
+      .move-button {
+        display: none;
+        align-self: flex-end;
+      }
+
+      @media (pointer: coarse) {
+        .section-item-wrapper .drag-button {
+          display: none;
+        }
+
+        .section-item-wrapper,
+        .section-item-wrapper.input-size-medium {
+          padding-left: 0.5rem;
+          padding-right: 2.75rem;
+        }
+
+        .section-item-wrapper:not(:has(.remove-button)) {
+          padding-right: 0.5rem;
+        }
+
+        .section-item-wrapper .remove-button,
+        .section-item-wrapper.input-size-medium .remove-button {
+          right: 0;
+          width: 2.75rem;
+          height: 2.75rem;
+        }
+
+        .move-button {
+          display: block;
+        }
+
+        .move-button::part(base) {
+          min-height: 44px;
+          line-height: 44px;
+        }
+      }
+
+      @media (max-width: 425px) {
+        .section-column-headers,
+        .section-item-wrapper {
+          grid-template-columns: minmax(0, 1fr) 5.25rem;
+        }
+      }
+
       .duplicate-warning {
         font-size: 0.875rem;
         color: var(--sl-color-warning-900);
@@ -783,50 +827,60 @@ export class MultiAmountUnitInput extends LiveLitElement {
 
     if (this.disabled || this.draggedIndex === null) return;
 
-    const draggedItem = this.amounts[this.draggedIndex];
-    if (!draggedItem) return;
+    this.moveToSection(this.draggedIndex, targetType);
+    this.draggedIndex = null;
+    (e.target as HTMLElement).closest(".section")?.classList.remove("drag-over");
+  }
 
-    // Don't allow dropping on the same section type
-    if (draggedItem.type === targetType) {
-      const section = (e.target as HTMLElement).closest(".section");
-      if (section) {
-        section.classList.remove("drag-over");
-      }
-      return;
-    }
+  /** A form that needs both sides keeps the last amount on each, as removing does. */
+  private canLeaveSection(index: number): boolean {
+    const from = this.amounts[index]?.type || "debit";
+    return (
+      !this.requireBothCreditAndDebit ||
+      this.amounts.filter(a => (a.type || "debit") === from).length > 1
+    );
+  }
 
-    // Check if the unit is already used in the target section
+  private moveToSection(index: number, targetType: "credit" | "debit") {
+    const item = this.amounts[index];
+    if (!item || (item.type || "debit") === targetType || !this.canLeaveSection(index)) return;
+
     const usedInTarget = this.amounts
       .filter(a => (a.type || "debit") === targetType)
       .map(a => a.unit?.index)
       .filter((id): id is number => id !== undefined && id !== null);
-
-    if (draggedItem.unit && usedInTarget.includes(draggedItem.unit.index)) {
-      // Unit already exists in target section, don't allow drop
-      const section = (e.target as HTMLElement).closest(".section");
-      if (section) {
-        section.classList.remove("drag-over");
-      }
+    if (item.unit && usedInTarget.includes(item.unit.index)) {
+      this.showDuplicateWarning();
       return;
     }
 
-    // Move the item to the new type
-    const newAmounts = this.amounts.map((item, index) => {
-      if (index === this.draggedIndex) {
-        return { ...item, type: targetType };
-      }
-      return item;
-    });
-
-    this.amounts = newAmounts;
+    this.amounts = this.amounts.map((a, i) => (i === index ? { ...a, type: targetType } : a));
     this.dispatchAmountsChange();
+  }
 
-    // Clean up
-    this.draggedIndex = null;
-    const section = (e.target as HTMLElement).closest(".section");
-    if (section) {
-      section.classList.remove("drag-over");
+  /** Only a coarse pointer sees this button, in place of the drag handle. */
+  private renderMoveButton(index: number, targetType: "credit" | "debit") {
+    if (
+      this.visibleSections !== "both" ||
+      this.disabled ||
+      !this.allowMultiple ||
+      !this.canLeaveSection(index)
+    ) {
+      return nothing;
     }
+    return html`
+      <sl-button
+        variant="text"
+        size="small"
+        class="move-button"
+        data-testid="unyt-amount-move"
+        @click=${() => this.moveToSection(index, targetType)}
+      >
+        ${fillCopy("move-to", {
+          section: targetType === "credit" ? getCopy("credit") : getCopy("debit"),
+        })}
+      </sl-button>
+    `;
   }
 
   private renderPriceLine({ price, unit }: AmountRow) {
@@ -1021,6 +1075,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
                                 </div>
                               </div>
                               ${this.renderPriceLine(item)}
+                              ${this.renderMoveButton(originalIndex, "credit")}
                             `;
                           })}
                         `
@@ -1189,6 +1244,7 @@ export class MultiAmountUnitInput extends LiveLitElement {
                                 </div>
                               </div>
                               ${this.renderPriceLine(item)}
+                              ${this.renderMoveButton(originalIndex, "debit")}
                             `;
                           })}
                         `

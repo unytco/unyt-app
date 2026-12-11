@@ -612,6 +612,7 @@ export class HistoryView extends LiveLitElement {
                   name="download"
                   slot="prefix"
                 ></sl-icon>
+                <span slot="prefix" class="visually-hidden">${getCopy("export-csv")}</span>
               </sl-button>
               <sl-menu>
                 <sl-menu-item @click=${this.downloadDetailedHistory}>
