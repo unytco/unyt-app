@@ -107,6 +107,8 @@ if (IS_RIDESHARE_RELEASE()) {
   fireAndForget(import("../rideshare/rideshare-modal"), "load the rideshare modal");
 }
 
+const VERIFYING = html`Verifying... <sl-spinner></sl-spinner>`;
+
 @customElement("transactions-view")
 export class TransactionsView extends LiveLitElement implements LinkHost {
   private _responsive = new ResponsiveController(this);
@@ -803,7 +805,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
 
       // If status is unverified, display "Verifying..." spinner
       if (tx.completeness === "Unverified") {
-        return html`Verifying... <sl-spinner></sl-spinner>`;
+        return VERIFYING;
       }
 
       const actions: ReturnType<typeof html>[] = [];
@@ -1753,72 +1755,11 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
                             : `card-${(item as Transaction).id}`,
                         item => {
                           if (isClaimableItem(item)) return this._renderClaimableCard(item, units);
-                          const tx = item as Transaction;
-                          const actionEarliestCard = getEarliestTransaction(tx);
-                          const actionAmountTxCard = isDetailsVariant(tx.details, "RAVE")
-                            ? tx
-                            : transactionForHistoryParentAmount(tx);
-                          return html`
-                            <div
-                              class="interaction-card"
-                              @click=${(e: Event) => {
-                                if ((e.target as Element).closest("sl-dropdown")) return;
-                                this._showTransactionDialog = true;
-                                this._currentInteraction = tx;
-                              }}
-                            >
-                              <div class="card-left">
-                                <div class="card-row-1">
-                                  <div class="identicon-outer">
-                                    <identicon-component
-                                      pubkey=${actionEarliestCard.id}
-                                      size="20"
-                                      avatarType="discs"
-                                      .shape=${getInteractionType(actionEarliestCard) ===
-                                        "agreement" && !isTransferInteraction(actionEarliestCard)
-                                        ? "square"
-                                        : "diamond"}
-                                    ></identicon-component>
-                                  </div>
-                                  ${renderInteractionTypeStageDirection(
-                                    actionEarliestCard,
-                                    TableType.Action
-                                  )}
-                                </div>
-                                <div class="card-row-2">
-                                  <span class="parties">${renderParties(tx, true)}</span>
-                                  <span class="pipe-sep">|</span>
-                                  <span
-                                    class="amounts ${historyParentAmountStrikethroughClass(
-                                      tx,
-                                      historyViewerPubKeyB64 || undefined
-                                    )}"
-                                    >${agreementFundsVisibleForViewerInFlow(
-                                      tx,
-                                      historyViewerPubKeyB64 || undefined
-                                    )
-                                      ? formatAmount(actionAmountTxCard, units, TableType.Action)
-                                      : html`<span class="null-indicator">—</span>`}</span
-                                  >
-                                  <span class="pipe-sep">|</span>
-                                  <span class="time">${renderDate(tx.timestamp)}</span>
-                                </div>
-                              </div>
-                              <div class="card-right">
-                                <div class="card-actions">
-                                  ${tx.completeness === "Unverified"
-                                    ? actionButtons(tx)
-                                    : html`<sl-button
-                                        class="card-review"
-                                        size="small"
-                                        variant="primary"
-                                        data-testid="unyt-action-review"
-                                        >${getCopy("review")}</sl-button
-                                      >`}
-                                </div>
-                              </div>
-                            </div>
-                          `;
+                          return this._renderActionCard(
+                            item as Transaction,
+                            units,
+                            historyViewerPubKeyB64
+                          );
                         }
                       )}
                     `
@@ -2397,6 +2338,71 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
           <sl-tag size="small" variant="warning">${getCopy("coupon-expired-tag")}</sl-tag>
         </button>
       </sl-tooltip>
+    `;
+  }
+
+  private _renderActionCard(
+    tx: Transaction,
+    units: Record<number, UnitDetail>,
+    historyViewerPubKeyB64: string
+  ) {
+    const actionEarliestCard = getEarliestTransaction(tx);
+    const actionAmountTxCard = isDetailsVariant(tx.details, "RAVE")
+      ? tx
+      : transactionForHistoryParentAmount(tx);
+    return html`
+      <div
+        class="interaction-card"
+        @click=${() => {
+          this._showTransactionDialog = true;
+          this._currentInteraction = tx;
+        }}
+      >
+        <div class="card-left">
+          <div class="card-row-1">
+            <div class="identicon-outer">
+              <identicon-component
+                pubkey=${actionEarliestCard.id}
+                size="20"
+                avatarType="discs"
+                .shape=${getInteractionType(actionEarliestCard) === "agreement" &&
+                !isTransferInteraction(actionEarliestCard)
+                  ? "square"
+                  : "diamond"}
+              ></identicon-component>
+            </div>
+            ${renderInteractionTypeStageDirection(actionEarliestCard, TableType.Action)}
+          </div>
+          <div class="card-row-2">
+            <span class="parties">${renderParties(tx, true)}</span>
+            <span class="pipe-sep">|</span>
+            <span
+              class="amounts ${historyParentAmountStrikethroughClass(
+                tx,
+                historyViewerPubKeyB64 || undefined
+              )}"
+              >${agreementFundsVisibleForViewerInFlow(tx, historyViewerPubKeyB64 || undefined)
+                ? formatAmount(actionAmountTxCard, units, TableType.Action)
+                : html`<span class="null-indicator">&mdash;</span>`}</span
+            >
+            <span class="pipe-sep">|</span>
+            <span class="time">${renderDate(tx.timestamp)}</span>
+          </div>
+        </div>
+        <div class="card-right">
+          <div class="card-actions">
+            ${tx.completeness === "Unverified"
+              ? VERIFYING
+              : html`<sl-button
+                  class="card-review"
+                  size="small"
+                  variant="primary"
+                  data-testid="unyt-action-review"
+                  >${getCopy("review")}</sl-button
+                >`}
+          </div>
+        </div>
+      </div>
     `;
   }
 
