@@ -17,7 +17,8 @@ import { TableType, getAllMyRoles } from "./general";
 import { addDecimalStrings } from "./formatters";
 import { formatFeesOwed } from "./fees";
 import { isTauriContext } from "./conts";
-import { saveTextFile, type SaveOutcome } from "./platform";
+import { saveTextFile } from "./platform";
+import type { SaveOutcome } from "../types/runtime";
 
 export interface CSVExportOptions {
   filename?: string;

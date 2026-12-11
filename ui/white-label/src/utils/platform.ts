@@ -1,5 +1,6 @@
 import { onBackButtonPress, type OnBackButtonPressPayload } from "@tauri-apps/api/app";
 import { invoke, PluginListener } from "@tauri-apps/api/core";
+import type { SaveOutcome } from "../types/runtime";
 
 /** The app's launch-values plugin sets `__unytPlatform` before the page's scripts run. */
 export function isAndroid(): boolean {
@@ -57,8 +58,6 @@ if (isAndroid()) {
     console.error("back button: Android keeps its own handling:", error)
   );
 }
-
-export type SaveOutcome = { outcome: "saved"; file_name: string } | { outcome: "cancelled" };
 
 /** Asks where to save `contents`, offering `fileName` and its file type. A failure rejects with
  * the app's `{ kind, message }`, where `kind` is `write` when another folder can fix it. */

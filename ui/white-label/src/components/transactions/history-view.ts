@@ -31,8 +31,7 @@ import { HeldContactsScope } from "../../services/db/held-contacts";
 import { agentSettingsDB } from "../../services/db/agent-settings-db";
 import { fillCopy, getCopy } from "../../copy/copy";
 import { toUserError } from "../../utils/formatters";
-import type { SaveOutcome } from "../../utils/platform";
-import { commandErrorKind } from "../../types/runtime";
+import { commandErrorKind, type SaveOutcome } from "../../types/runtime";
 import { registerForLocaleRefresh } from "../../copy/locale-refresh";
 import "../error-message";
 
@@ -384,7 +383,7 @@ export class HistoryView extends LiveLitElement {
       this._toastMessage = [nothingToExport, nothingToExport];
     } else if (saved.outcome === "saved") {
       this._toastVariant = "success";
-      this._toastMessage = [fillCopy("backup-saved", { file: saved.file_name }), ""];
+      this._toastMessage = [fillCopy("file-saved", { file: saved.file_name }), ""];
     }
   }
 
@@ -393,7 +392,7 @@ export class HistoryView extends LiveLitElement {
     this._toastVariant = "error";
     if (err instanceof Error) this._toastMessage = toUserError(err);
     else if (commandErrorKind(err) === "write")
-      this._toastMessage = [getCopy("backup-not-saved"), ""];
+      this._toastMessage = [getCopy("file-not-saved-choose-folder"), ""];
     else this._toastMessage = [getCopy("file-not-saved"), ""];
   }
 

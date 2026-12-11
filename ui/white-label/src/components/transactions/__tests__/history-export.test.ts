@@ -18,7 +18,7 @@ describe("history-view: export", () => {
     const el = await exportHistory(async () => ({ outcome: "saved", file_name: "history.csv" }));
 
     expect(el._toastVariant).toBe("success");
-    expect(el._toastMessage[0]).toBe(fillCopy("backup-saved", { file: "history.csv" }));
+    expect(el._toastMessage[0]).toBe(fillCopy("file-saved", { file: "history.csv" }));
   });
 
   it("says nothing when the save is cancelled, and clears what the last export said", async () => {
@@ -34,7 +34,7 @@ describe("history-view: export", () => {
     });
 
     expect(el._toastVariant).toBe("error");
-    expect(el._toastMessage[0]).toBe(getCopy("backup-not-saved"));
+    expect(el._toastMessage[0]).toBe(getCopy("file-not-saved-choose-folder"));
   });
 
   it("says the file was not saved when the save failed for another reason", async () => {
