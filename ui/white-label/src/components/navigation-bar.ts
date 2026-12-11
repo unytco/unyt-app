@@ -474,6 +474,10 @@ export class NavigationBar extends SignalWatcher(LitElement) {
           display: flex;
         }
 
+        .right-section {
+          margin-right: 10px;
+        }
+
         #unyt-logo {
           margin-right: 0;
         }
