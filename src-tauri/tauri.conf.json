@@ -26,7 +26,7 @@
         "frame-ancestors": "'none'"
       },
       "dangerousDisableAssetCspModification": ["style-src"],
-      "capabilities": ["mobile-capability", "main-capability", "desktop-capability", "splashscreen-capability"]
+      "capabilities": ["mobile-capability", "main-capability", "desktop-capability", "splashscreen-capability", "splashscreen-android-capability"]
     },
     "windows": [
       {
