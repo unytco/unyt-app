@@ -1564,6 +1564,16 @@ transactionStyles.replaceSync(`
       padding: 14px 4px 14px 24px;
       margin: -14px -4px -14px -24px;
     }
+    /* A claim card's 26px buttons sit in a row, each hit area 44px and stopping short of the other. */
+    .interaction-card .card-actions:has(.action-button-icon-only) {
+      flex-direction: row;
+      gap: 18px;
+    }
+    .interaction-card sl-button.action-button-icon-only {
+      height: 44px;
+      padding: 9px;
+      margin: -9px;
+    }
     .swap-btn::part(base),
     .mobile-actions :is(.bridges-dropdown, .transaction-dropdown) sl-button::part(base) {
       display: grid;
@@ -1766,12 +1776,12 @@ transactionStyles.replaceSync(`
     align-items: flex-end;
     gap: 4px;
   }
-  .interaction-card .card-right:has(.card-review) {
+  .interaction-card .card-right:has(.card-review, .action-button-icon-only) {
     width: auto;
     flex-shrink: 0;
     overflow: visible;
   }
-  .interaction-card .card-left:has(+ .card-right .card-review) {
+  .interaction-card .card-left:has(+ .card-right :is(.card-review, .action-button-icon-only)) {
     width: auto;
     flex: 1 1 0;
   }
