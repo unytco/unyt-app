@@ -26,9 +26,7 @@ jobs:
     # A skipped matrix job reports under this name unexpanded, so a review that is not an
     # approval never reports a required check as passed.
     name: "HC sweettest (${{ matrix.arc }}-arc, ${{ matrix.shard }} of 4)"
-    # 1,500 free minutes, after that $0.004/min.
-    # https://app.blacksmith.sh/unytco/usage
-    runs-on: blacksmith-4vcpu-ubuntu-2204
+    runs-on: ubuntu-22.04
     # A shard's tests take up to 45 minutes and its build up to 25, and nextest's two
     # retries of one of the longest tests add 80.
     timeout-minutes: 160
@@ -61,9 +59,15 @@ jobs:
         with:
           name: holochain-ci
 
-      - name: Show free disk space
-        # A Blacksmith runner starts with about 100 GB free, so nothing is removed.
-        run: df -h /
+      # The nix store and the cargo target directory do not both fit beside the runner's
+      # preinstalled toolchains. None of these is used by the build.
+      - name: Free disk space
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / | tail -1
 
       - name: Resolve Rust version used by nix
         # Hash `rustc -vV` (version + commit + host) of the Rust version that is
