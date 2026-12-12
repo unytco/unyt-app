@@ -12,7 +12,7 @@ import { customStyles } from "../../../styles/custom-css";
 import "../../common/wizard-frame";
 import type { WizardNavStep } from "../../common/wizard-step-nav";
 import "../../common/wizard-step-nav";
-import { toUserError } from "../../../utils/formatters";
+import { localDateStamp, toUserError } from "../../../utils/formatters";
 import { getCopy } from "../../../copy/copy";
 import { isWebAddressValid } from "../../../utils/validation";
 import "./steps/basic-details";
@@ -184,7 +184,7 @@ export class LaneWizard extends LitElement {
 
     const a = document.createElement("a");
     a.href = url;
-    a.download = `lane-design-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `lane-design-${localDateStamp()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

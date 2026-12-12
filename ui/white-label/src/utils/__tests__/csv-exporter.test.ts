@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../services/db/contacts-db", () => ({
   contactsDB: { getContacts: vi.fn().mockResolvedValue([]) },
@@ -141,4 +141,37 @@ describe("CSV: saving in the app", () => {
       contents: await exporter.convertToCSV([acceptWithFees({})]),
     });
   });
+});
+
+describe("CSV: file names", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  const parked = { ...acceptWithFees({}), tx_type: TransactionType.Parked };
+
+  it.each([
+    ["transaction-history", (e: CSVExporter) => e.downloadCSV([acceptWithFees({})])],
+    ["detailed-history", (e: CSVExporter) => e.downloadDetailedHistory([acceptWithFees({})])],
+    [
+      "smart-agreement-interactions",
+      (e: CSVExporter) => e.downloadASmartAgreementInteraction([parked]),
+    ],
+  ])(
+    "names %s with the day it is where the person is, late in the evening too",
+    async (prefix, save) => {
+      vi.stubEnv("TZ", "America/Chicago");
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-12T03:30:00Z") });
+      inApp.value = true;
+      invokeMock.mockResolvedValue({ outcome: "saved", file_name: "" });
+
+      await save(new CSVExporter({ myPubKey: VIEWER } as any, UNITS, []));
+
+      expect(invokeMock).toHaveBeenLastCalledWith(
+        "save_text_file",
+        expect.objectContaining({ fileName: `${prefix}-2026-12-11.csv` })
+      );
+    }
+  );
 });

@@ -14,7 +14,7 @@ import {
   isRequestTransaction,
 } from "./transaction-helpers";
 import { TableType, getAllMyRoles } from "./general";
-import { addDecimalStrings } from "./formatters";
+import { addDecimalStrings, localDateStamp } from "./formatters";
 import { formatFeesOwed } from "./fees";
 import { isTauriContext } from "./conts";
 import { saveTextFile } from "./platform";
@@ -317,13 +317,8 @@ export class CSVExporter {
     return { outcome: "saved", file_name: fileName };
   }
 
-  /**
-   * Generate a default filename with current date
-   */
   private generateFilename(): string {
-    const now = new Date();
-    const dateStr = now.toISOString().split("T")[0]; // YYYY-MM-DD format
-    return `transaction-history-${dateStr}.csv`;
+    return `transaction-history-${localDateStamp()}.csv`;
   }
 
   /**
@@ -353,7 +348,7 @@ export class CSVExporter {
     if (filteredTransactions.length === 0) return null;
 
     const defaultOptions = {
-      filename: `detailed-history-${new Date().toISOString().split("T")[0]}.csv`,
+      filename: `detailed-history-${localDateStamp()}.csv`,
       ...options,
     };
 
@@ -380,7 +375,7 @@ export class CSVExporter {
     if (filteredTransactions.length === 0) return null;
 
     const defaultOptions = {
-      filename: `smart-agreement-interactions-${new Date().toISOString().split("T")[0]}.csv`,
+      filename: `smart-agreement-interactions-${localDateStamp()}.csv`,
       ...options,
     };
 

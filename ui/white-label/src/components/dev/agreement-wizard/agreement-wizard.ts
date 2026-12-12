@@ -13,7 +13,7 @@ import "./steps/step1";
 import { sharedStyles } from "../../../styles/global-css";
 import { customStyles } from "../../../styles/custom-css";
 import { getCopy } from "../../../copy/copy";
-import { toUserError } from "../../../utils/formatters";
+import { localDateStamp, toUserError } from "../../../utils/formatters";
 import { connectionService } from "../../../services";
 import { LOCAL_DRAFTS_FOLDER } from "../local-drafts-folder";
 import "../../common/wizard-frame";
@@ -157,7 +157,7 @@ export class AgreementWizard extends LitElement {
 
     const a = document.createElement("a");
     a.href = url;
-    a.download = `agreement-design-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `agreement-design-${localDateStamp()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
