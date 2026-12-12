@@ -317,11 +317,15 @@ build-linux-default build-linux-zero: install fix-artifacts
 	TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(TAURI_SIGNING_PRIVATE_KEY_PASSWORD)" \
 	yarn tauri build --bundles deb $(if $(APP_CONFIG),--config "$(APP_CONFIG)")
 
-build-android: install
+# tauri-build writes acl-manifests.json for the target it builds. The tracked copy is the desktop
+# set, which the UI's plugin-invoke-paths test reads.
+build-android: build
 	yarn tauri android build --debug
+	git checkout -- src-tauri/gen/schemas/acl-manifests.json
 
-build-android-release: install
+build-android-release: build
 	yarn tauri android build
+	git checkout -- src-tauri/gen/schemas/acl-manifests.json
 
 build-android-full: install
 	HOLOCHAIN_ARC_FACTOR=0 nix develop --accept-flake-config .#androidDev --command bash -c "make build-android-release"

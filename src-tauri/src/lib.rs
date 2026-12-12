@@ -367,6 +367,29 @@ mod tests {
     }
 
     #[test]
+    fn the_android_project_is_the_app_tauri_conf_names() {
+        let conf = parse(CONFIG);
+        let package = conf["identifier"].as_str().unwrap().replace('-', "_");
+        let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/android");
+        let read = |path: &str| std::fs::read_to_string(project.join(path)).unwrap();
+
+        let gradle = read("app/build.gradle.kts");
+        assert!(gradle.contains(&format!("namespace = \"{package}\"")));
+        assert!(gradle.contains(&format!("applicationId = \"{package}\"")));
+        let activity = format!(
+            "app/src/main/java/{}/MainActivity.kt",
+            package.replace('.', "/")
+        );
+        assert!(read(&activity).starts_with(&format!("package {package}\n")));
+        assert!(read("app/src/main/AndroidManifest.xml").contains(&format!(
+            "android:scheme=\"{}\"",
+            conf["plugins"]["deep-link"]["mobile"][0]["scheme"][0]
+                .as_str()
+                .unwrap()
+        )));
+    }
+
+    #[test]
     fn an_identity_file_names_the_app_and_keeps_the_rest_of_tauri_conf() {
         let release = resolve(CONFIG, Some(&identity()));
         assert_eq!(release.identifier_dir, "org.example.release");
