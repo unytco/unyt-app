@@ -380,7 +380,7 @@ export class HistoryView extends LiveLitElement {
   private _showExportOutcome(saved: SaveOutcome | null, nothingToExport: string): void {
     if (saved === null) {
       this._toastVariant = "error";
-      this._toastMessage = [nothingToExport, nothingToExport];
+      this._toastMessage = [nothingToExport, ""];
     } else if (saved.outcome === "saved") {
       this._toastVariant = "success";
       this._toastMessage = [fillCopy("file-saved", { file: saved.file_name }), ""];

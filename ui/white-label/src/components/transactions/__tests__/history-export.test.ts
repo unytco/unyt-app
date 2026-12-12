@@ -41,11 +41,11 @@ describe("history-view: export", () => {
     }
   );
 
-  it("says there is nothing to export when the history holds nothing of the kind", async () => {
+  it("says once that there is nothing to export when the history holds nothing of the kind", async () => {
     const el = await exportHistory(async () => null);
 
     expect(el._toastVariant).toBe("error");
-    expect(el._toastMessage[0]).toBe(getCopy("no-transaction-data-to-export"));
+    expect(el._toastMessage).toEqual([getCopy("no-transaction-data-to-export"), ""]);
   });
 
   it("asks for another folder when the file could not be written", async () => {
