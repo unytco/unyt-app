@@ -364,8 +364,8 @@ describe("Mocked transactions gallery (real app, mocked conductor)", () => {
 
   it("opens the HOT→HF swap modal", async () => {
     expect(await setViewProp("_showSwapModal", true)).toBe(true);
-    await waitModalOpen("swap-hot-to-hf");
-    expect(await deepGetProp("swap-hot-to-hf", "isOpen")).toBe(true);
+    await waitModalOpen("hot-reserve-swap");
+    expect(await deepGetProp("hot-reserve-swap", "isOpen")).toBe(true);
     // The wizard's network names no HOT Reserve, so the modal lands on its "not activated"
     // branch, the state the README labels.
     await waitForText("Swap is not currently activated", 15_000);

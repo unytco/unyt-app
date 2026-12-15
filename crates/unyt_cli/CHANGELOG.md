@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- `zome_call reserver --hot-exit-list` swaps HF back for HOT, up to the HF the listed agreements paid each agent.
+- `progenitor hot-exit` lists, adds and removes those agreements.
+- `progenitor global set-adjustment --opening-total <HF>` moves a running network to an adjustment that swaps back.
+
 ## [1.0.0.0]
 
 First MainNet release of the CLI.

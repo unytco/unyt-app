@@ -1,13 +1,16 @@
 use crate::actions::extend_windows::{
     check_until, extended_global, extension, window, Window, MAX_DAYS,
 };
+use crate::actions::holofuel::{reserve_hot_for_hf, GLOBAL_CREDIT_ADJUSTMENT, HF_INDEX};
 use crate::actions::{expires, DAY_SECS};
-use crate::library::{create_agreement, load_template, set_executor, Library, LoadedTemplate};
+use crate::library::{
+    create_agreement, fixed_input, load_template, set_executor, Library, LoadedTemplate,
+};
 use crate::CommonOpts;
 use crate::{ALLIANCE, TRANSACTOR};
 use anyhow::{bail, Context, Result};
 use ham::Ham;
-use holochain_types::dna::{ActionHash, AgentPubKeyB64, DnaHashB64};
+use holochain_types::dna::{ActionHash, ActionHashB64, AgentPubKeyB64, DnaHashB64};
 use holochain_types::prelude::Timestamp;
 use rave_engine::types::entries::{
     GlobalDefinitionExt, LaneDefinition, MigrationConfig, PredecessorTrust, SystemRAVEAgreements,
@@ -15,6 +18,7 @@ use rave_engine::types::entries::{
 };
 use rave_engine::types::ext_types::InitializeGlobalDefinition;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::time::Duration;
 
 /// JSON view of the GD's [`MigrationConfig`](rave_engine::types::entries::MigrationConfig).
@@ -265,21 +269,49 @@ pub async fn set_unit_recovery(
         println!("{}", serde_json::to_string_pretty(named)?);
         return Ok(());
     }
-    let agreement = create_agreement(&agent, recovery_template(&recovery_agent)?).await?;
-    println!("Unit recovery agreement: {agreement}");
-    let recovery = UnitRecovery {
-        agent: recovery_agent,
-        agreement: agreement.clone(),
-    };
-    write_definition(
+    let template = recovery_template(&recovery_agent)?;
+    name_new_agreement(
         &agent,
-        with_unit_recovery(newest, &placed, recovery),
+        newest,
         &placed,
-        "GlobalDefinition naming the recovery agent written.",
+        template,
+        (
+            "Unit recovery",
+            "GlobalDefinition naming the recovery agent written.",
+        ),
+        |newest, placed, agreement| {
+            let recovery = UnitRecovery {
+                agent: recovery_agent,
+                agreement,
+            };
+            with_unit_recovery(newest, placed, recovery)
+        },
+    )
+    .await
+}
+
+async fn name_new_agreement(
+    agent: &Ham,
+    newest: GlobalDefinitionExt,
+    placed: &Window,
+    template: LoadedTemplate,
+    (what, written): (&str, &str),
+    naming: impl FnOnce(GlobalDefinitionExt, &Window, ActionHashB64) -> InitializeGlobalDefinition,
+) -> Result<()> {
+    let agreement = create_agreement(agent, template).await?;
+    println!("{what} agreement: {agreement}");
+    write_definition(
+        agent,
+        naming(newest, placed, agreement.clone()),
+        placed,
+        written,
     )
     .await
     .with_context(|| {
-        format!("The unit recovery agreement {agreement} is published, but no definition names it")
+        format!(
+            "The {} agreement {agreement} is published, but no definition names it",
+            what.to_lowercase()
+        )
     })
 }
 
@@ -311,6 +343,63 @@ fn with_unit_recovery(
 ) -> InitializeGlobalDefinition {
     let mut payload = extended_global(newest, placed, None);
     payload.global_definition.unit_recovery = Some(recovery);
+    payload
+}
+
+pub async fn set_adjustment(
+    value: CommonOpts,
+    opening_total: String,
+    end: WindowEnd,
+) -> Result<()> {
+    let agent = Ham::connect(value.ham_config()?).await?;
+    let newest = latest_global_definition(&agent).await?;
+    let placed = migration_window(&Window::of(&newest.lane_def), Timestamp::now(), end)?;
+    let template = adjustment_template(&newest, &opening_total)?;
+    name_new_agreement(
+        &agent,
+        newest,
+        &placed,
+        template,
+        (
+            "Credit limit adjustment",
+            "GlobalDefinition naming the credit limit adjustment written.",
+        ),
+        with_adjustment,
+    )
+    .await
+}
+
+fn adjustment_template(
+    newest: &GlobalDefinitionExt,
+    opening_total: &str,
+) -> Result<LoadedTemplate> {
+    let reserver = newest
+        .lane_def
+        .special_agents
+        .reserver
+        .as_ref()
+        .context("The newest GlobalDefinition names no reserver")?;
+    let mut template = load_template(&Library::Embedded, GLOBAL_CREDIT_ADJUSTMENT.template)?;
+    reserve_hot_for_hf(&mut template)?;
+    fixed_input(
+        &mut template.agreement.input_rules,
+        "opening_credit_limit",
+        json!({ reserver.pub_key.to_string(): { HF_INDEX: opening_total } }),
+    )?;
+    Ok(template)
+}
+
+fn with_adjustment(
+    newest: GlobalDefinitionExt,
+    placed: &Window,
+    agreement: ActionHashB64,
+) -> InitializeGlobalDefinition {
+    let mut payload = extended_global(newest, placed, None);
+    payload
+        .global_definition
+        .lane_def
+        .rave_agreements
+        .credit_limit_adjustment = Some(agreement);
     payload
 }
 
@@ -429,6 +518,7 @@ mod tests {
     use super::*;
     use holochain_client::AgentPubKey;
     use holochain_types::dna::DnaHash;
+    use rave_engine::types::entries::Instruction;
     use std::str::FromStr;
 
     // Two valid base64 agent keys (the `uhCAk…` form a deploy-result records and the
@@ -817,6 +907,71 @@ mod tests {
                 { "name": "evidence", "instruction": "ExecutorProvided" },
                 { "name": "previous_execution", "instruction": { "Custom": "GetPreviousExecution" } },
             ])
+        );
+    }
+
+    #[test]
+    fn set_adjustment_publishes_setups_adjustment_opening_the_reserver_and_names_it_keeping_the_rest(
+    ) {
+        let newest = crate::actions::extend_windows::tests::global(at(0), at(30 * DAY));
+        let reserver = newest
+            .lane_def
+            .special_agents
+            .reserver
+            .clone()
+            .expect("the fixture names a reserver")
+            .pub_key;
+        let template = adjustment_template(&newest, "1234.5").unwrap();
+        let rule = |name: &str| {
+            template
+                .agreement
+                .input_rules
+                .0
+                .iter()
+                .find(|rule| rule.name == name)
+                .map(|rule| rule.instruction.clone())
+        };
+        assert_eq!(
+            rule("opening_credit_limit"),
+            Some(Instruction::Fixed(
+                json!({ reserver.to_string(): { "0": "1234.5" } })
+            ))
+        );
+        assert_eq!(
+            rule("reserve_units"),
+            Some(Instruction::Fixed(
+                json!({ "debit_unit_index": "1", "credit_unit_index": "0" })
+            ))
+        );
+
+        let mut no_reserver = newest.clone();
+        no_reserver.lane_def.special_agents.reserver = None;
+        let refused = adjustment_template(&no_reserver, "1").err().unwrap();
+        assert!(
+            refused.to_string().contains("names no reserver"),
+            "{refused}"
+        );
+
+        let placed = window_from(30 * DAY, 60 * DAY);
+        let agreement = ActionHashB64::from(ActionHash::from_raw_32(vec![9; 32]));
+        let payload = with_adjustment(newest.clone(), &placed, agreement.clone());
+        assert_eq!(payload.migration, None);
+        assert_eq!(Window::of(&payload.global_definition.lane_def), placed);
+        let mut rest = payload.global_definition;
+        assert_eq!(
+            rest.lane_def.rave_agreements.credit_limit_adjustment,
+            Some(agreement)
+        );
+        rest.lane_def.effective_start_date = newest.lane_def.effective_start_date;
+        rest.lane_def.expiration_date = newest.lane_def.expiration_date;
+        rest.lane_def.rave_agreements.credit_limit_adjustment = newest
+            .lane_def
+            .rave_agreements
+            .credit_limit_adjustment
+            .clone();
+        assert_eq!(
+            serde_json::to_value(&rest).unwrap(),
+            serde_json::to_value(rave_engine::types::GlobalDefinition::from(newest)).unwrap()
         );
     }
 

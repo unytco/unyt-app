@@ -2,6 +2,7 @@ pub mod active_agreements;
 pub mod bridging;
 pub mod collect_fees;
 pub mod global;
+pub mod hot_exit;
 pub mod lane;
 pub mod recovery;
 pub mod reserver;

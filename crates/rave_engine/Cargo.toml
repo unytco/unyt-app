@@ -12,6 +12,8 @@ categories = ["embedded", "wasm", "parser-implementations", "no-std"]
 
 [features]
 test-utils = ["hdk/mock", "hdk/test_utils"]
+# The integrity zome builds this crate, so what only clients use stays out of its wasm.
+hot-exit = []
 
 [dependencies]
 # Exact: the curve proof's verdict is the decoder's, and every node must reach it.

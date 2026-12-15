@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hot-exit-allowance"
+description = "Enables the hot_exit_allowance command without any pre-configured scope."
+commands.allow = ["hot_exit_allowance"]
+
+[[permission]]
+identifier = "deny-hot-exit-allowance"
+description = "Denies the hot_exit_allowance command without any pre-configured scope."
+commands.deny = ["hot_exit_allowance"]

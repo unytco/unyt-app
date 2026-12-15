@@ -32,11 +32,9 @@ holochain = { workspace = true }
 holochain_client = { version = "=0.9.1" }
 holochain_nonce = { workspace = true }
 futures = { workspace = true }
-# Migration package type (`MigrationInitRequest`) + its `SerializedBytes` encode,
-# carried as the alliance role's `init_properties` on a migrating (restore)
-# install. Same in-workspace crate the DNA + sweettest use, so the encode matches
-# the DNA's `init` decode. Pure serialization here — no hdk host call at runtime.
-rave_engine = { workspace = true }
+# The crate the DNA builds from, so `MigrationInitRequest`, a migrating install's
+# `init_properties`, encodes as the DNA's `init` decodes it.
+rave_engine = { workspace = true, features = ["hot-exit"] }
 # The runtime-tauri input in flake.nix names the revision whose Rust toolchain built
 # dnas/alliance/build-hashes, so it can differ from this one.
 tauri-plugin-holochain = "0.2.0"
@@ -121,6 +119,7 @@ semver = { workspace = true }
 
 [dev-dependencies]
 tauri = { version = "2.11", features = ["test"] }
+rave_engine = { workspace = true, features = ["test-utils"] }
 # Tests build keystores with the runtime's own lair spawn and hc-auth key mint.
 holochain_keystore = "=0.7.1"
 json-patch = "3"

@@ -36,6 +36,7 @@ import { IS_RIDESHARE_RELEASE } from "../../utils/conts";
 import { agreementsMenu } from "../../utils/agreements-menu";
 import {
   extractErrorMessage,
+  formatNumberExact,
   isTimeoutError,
   truncateHash,
   unitByIndex,
@@ -57,7 +58,8 @@ import "./modals/transfer-credits";
 import type { PayRequestPrefill } from "./modals/transfer-credits";
 import "./modals/transfer-in";
 import "./modals/transfer-out";
-import "./modals/swap-hot-to-hf";
+import "./modals/hot-reserve-swap";
+import type { SwapDirection } from "./modals/hot-reserve-swap";
 import "./shared/dot-grid";
 
 import { getCopy } from "../../copy/copy";
@@ -127,6 +129,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
   @state() private _showProposeTransfer: boolean = false;
   @state() private _showRideshareModal: boolean = false;
   @state() private _showSwapModal: boolean = false;
+  @state() private _swapDirection: SwapDirection = "in";
   @state() private _currentActOn: ActOnData | null = null;
   @state() private _payRequestPrefill: PayRequestPrefill | null = null;
   @state() private _tradePrefill: TradePrefill | null = null;
@@ -2195,13 +2198,14 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
         }}
       >
       </rideshare-modal>
-      <swap-hot-to-hf
-        .client=${this.client as any}
+      <hot-reserve-swap
         .swap=${this._reserveSwap.swap}
+        .direction=${this._swapDirection}
+        .exit=${this._reserveSwap.exit}
         .isOpen=${this._showSwapModal}
         @close-dialog=${this._handleDialogClose}
         @transaction-created=${this._handleTransactionCreated}
-      ></swap-hot-to-hf>
+      ></hot-reserve-swap>
       <transfer-out
         .client=${this.client as any}
         .unytStore=${this.unytStore}
@@ -2429,8 +2433,9 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
     this._showRideshareModal = true;
   }
 
-  private _handleSwap() {
+  private _handleSwap(direction: SwapDirection = "in") {
     if (migrationModeService.guardAction()) return;
+    this._swapDirection = direction;
     this._showSwapModal = true;
   }
 
@@ -2443,18 +2448,36 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
     const debitUnit = unitByIndex(swap.units.debit_unit_index, units);
     const creditUnit = unitByIndex(swap.units.credit_unit_index, units);
     if (!creditUnit || !debitUnit) return html``;
-    const label = `Swap ${debitUnit.unit_symbol} to ${creditUnit.unit_symbol}`;
+    const exit = this._reserveSwap.exit;
+    return html`
+      ${this._swapButton("in", `Swap ${debitUnit.unit_symbol} to ${creditUnit.unit_symbol}`)}
+      ${exit
+        ? this._swapButton(
+            "out",
+            `Swap ${creditUnit.unit_symbol} to ${debitUnit.unit_symbol}`,
+            `Up to ${formatNumberExact(exit.allowance)} ${creditUnit.unit_symbol}`
+          )
+        : nothing}
+    `;
+  }
+
+  private _swapButton(direction: SwapDirection, label: string, limit?: string) {
     return html`
       <sl-tooltip
         hoist
         class="swap-btn-wrapper"
-        content=${label}
         placement="top"
         .disabled=${!this._responsive.isTablet}
       >
-        <sl-button class="swap-btn" @click=${this._handleSwap}>
+        <div slot="content">${label}${limit ? html`<br />${limit}` : nothing}</div>
+        <sl-button
+          class="swap-btn"
+          data-testid="unyt-swap-${direction}"
+          @click=${() => this._handleSwap(direction)}
+        >
           <sl-icon slot="prefix" library="material" name="arrow-left-right"></sl-icon>
           <span class="swap-btn-label">${label}</span>
+          ${limit ? html`<span class="swap-btn-label swap-btn-limit">${limit}</span>` : nothing}
         </sl-button>
       </sl-tooltip>
     `;
@@ -2757,6 +2780,7 @@ export class TransactionsView extends LiveLitElement implements LinkHost {
 
     if (event.detail.modal === "swap") {
       this.unytStore.refreshAfterAction();
+      this._reserveSwap.readExitAgain();
     }
   }
 
