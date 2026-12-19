@@ -1,8 +1,8 @@
 import "@shoelace-style/shoelace/dist/components/alert/alert.js";
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/icon/icon.js";
-import { css, html, LitElement } from "lit";
-import { customElement, property } from "lit/decorators.js";
+import { css, html, LitElement, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
 import { sharedStyles } from "../../styles/global-css";
 import { customStyles } from "../../styles/custom-css";
 import {
@@ -11,6 +11,7 @@ import {
 } from "../../services/migration-update-service";
 import { loadCloseSummaryText } from "../../services/migration-close-service";
 import { CopyController } from "../../utils/copy-controller";
+import { ResponsiveController } from "../../utils/responsive-controller";
 import { openExternal } from "../../utils/open-external";
 import { getCopy } from "../../copy/copy";
 
@@ -33,6 +34,31 @@ export class MigrationUpdateBanner extends LitElement {
   @property({ type: String }) releaseUrl: string | undefined = undefined;
 
   private _copy = new CopyController(this);
+  private _responsive = new ResponsiveController(this);
+  @state() private _opened = new Set<string>();
+
+  /** A one-line banner has room for its first action only; More shows the rest. */
+  private _oneLine(banner: string): boolean {
+    return this._responsive.isMobileNarrow && !this._opened.has(banner);
+  }
+
+  private _renderMore(banner: string) {
+    if (!this._responsive.isMobileNarrow) return nothing;
+    const opened = this._opened.has(banner);
+    return html`<button
+      class="more"
+      data-testid="unyt-banner-more"
+      aria-expanded=${opened ? "true" : "false"}
+      @click=${() => {
+        const next = new Set(this._opened);
+        if (opened) next.delete(banner);
+        else next.add(banner);
+        this._opened = next;
+      }}
+    >
+      ${opened ? getCopy("less") : getCopy("more")}
+    </button>`;
+  }
 
   /** Open the update / migration modal — the detail + action surface — from the banner. The modal
    * reads the ALREADY-CACHED detection state (no re-check) and its "Start migration" hands off to the
@@ -63,8 +89,11 @@ export class MigrationUpdateBanner extends LitElement {
       return html`
         <sl-alert variant="success" open class="banner compact" data-testid="unyt-migrated-banner">
           <sl-icon slot="icon" library="unyt" name="unyt-logo" class="app-icon"></sl-icon>
-          <div class="row">
-            <span> <strong>${this.appName}</strong> ${getCopy("update-banner-migrated")} </span>
+          <div class="row ${this._oneLine("migrated") ? "one-line" : ""}">
+            <span class="message">
+              <strong>${this.appName}</strong> ${getCopy("update-banner-migrated")}
+            </span>
+            ${this._renderMore("migrated")}
             <span class="actions">
               <sl-button
                 size="small"
@@ -74,7 +103,7 @@ export class MigrationUpdateBanner extends LitElement {
                 @click=${this._download}
                 >${this._downloadLabel}</sl-button
               >
-              ${loadCloseSummaryText()
+              ${loadCloseSummaryText() && !this._oneLine("migrated")
                 ? html`<sl-button
                     size="small"
                     variant="text"
@@ -92,14 +121,15 @@ export class MigrationUpdateBanner extends LitElement {
     return html`
       <sl-alert variant="primary" open class="banner compact" data-testid="unyt-update-banner">
         <sl-icon slot="icon" library="unyt" name="unyt-logo" class="app-icon"></sl-icon>
-        <div class="row">
-          <span>
+        <div class="row ${this._oneLine("update") ? "one-line" : ""}">
+          <span class="message">
             ${getCopy("update-banner-prefix")} <strong>${this.appName}</strong>
             ${this.count === 1
               ? html`${getCopy("update-banner-available")} ${getCopy("update-banner-one")}`
               : html`${getCopy("update-banner-available")} ${this.count}
                 ${getCopy("update-banner-many")}`}
           </span>
+          ${this._renderMore("update")}
           <span class="actions">
             <sl-button
               size="small"
@@ -118,7 +148,10 @@ export class MigrationUpdateBanner extends LitElement {
         data-testid="unyt-update-banner-warning"
       >
         <sl-icon slot="icon" library="material" name="warning"></sl-icon>
-        <span>${getCopy("update-banner-warning")}</span>
+        <div class="row ${this._oneLine("warning") ? "one-line" : ""}">
+          <span class="message">${getCopy("update-banner-warning")}</span>
+          ${this._renderMore("warning")}
+        </div>
       </sl-alert>
     `;
   }
@@ -179,6 +212,30 @@ export class MigrationUpdateBanner extends LitElement {
       .actions {
         display: inline-flex;
         gap: 0.25rem;
+      }
+      .row.one-line {
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+      }
+      .one-line .message {
+        flex: 1 1 auto;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .more {
+        flex-shrink: 0;
+        min-height: 44px;
+        margin-block: -0.55rem;
+        padding: 0 0.25rem;
+        border: none;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
+        text-decoration: underline;
+        cursor: pointer;
       }
     `,
   ];

@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "splashscreen-android-capability",
+  "description": "The boot screen's system bars, keyboard and back button on Android",
+  "windows": ["splashscreen"],
+  "platforms": ["android"],
+  "permissions": [
+    "safe-area-insets-css:default",
+    "core:app:allow-register-listener",
+    "core:app:allow-remove-listener",
+    "allow-fit-to-keyboard",
+    "allow-move-task-to-back"
+  ]
+}

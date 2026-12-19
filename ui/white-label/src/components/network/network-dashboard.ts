@@ -20,6 +20,7 @@ import {
   type InAppUpdateAttempt,
 } from "../../services/build-update-service";
 import { CopyController } from "../../utils/copy-controller";
+import { BackPressController } from "../../utils/back-press";
 import { isTauriContext } from "../../utils/conts";
 import { BACKEND_COMMANDS } from "../../types/runtime";
 import { fillCopy, getCopy } from "../../copy/copy";
@@ -74,6 +75,11 @@ export class NetworkDashboard extends SignalWatcher(LitElement) {
   @state() private _removeAbandoned = false;
   @state() private _error = "";
   @state() private _showFabMenu = false;
+  private _back = new BackPressController(
+    this,
+    () => this._showFabMenu && !this.onboardingCard && this._joinsByHand,
+    () => this._closeFabMenu()
+  );
   private _copy = new CopyController(this, 1500);
   @state() private _showCreateButton = false;
 
@@ -502,6 +508,13 @@ export class NetworkDashboard extends SignalWatcher(LitElement) {
         color: var(--teal-6, #02b4b3);
       }
 
+      @media (max-width: 425px) {
+        .card-seed-copy {
+          padding: 16px;
+          margin: -14px;
+        }
+      }
+
       .card-dna {
         font-size: 11px;
         color: var(--sl-color-neutral-400, #999);
@@ -675,7 +688,7 @@ export class NetworkDashboard extends SignalWatcher(LitElement) {
 
       .fab-container {
         position: fixed;
-        bottom: 52px;
+        bottom: calc(52px + var(--app-safe-area-bottom));
         right: 32px;
         z-index: 100;
       }

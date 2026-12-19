@@ -17,8 +17,21 @@
 
   outputs = inputs@{ flake-parts, ... }: flake-parts.lib.mkFlake { inherit inputs; } {
     systems = builtins.attrNames inputs.holonix.devShells;
-    perSystem = { inputs', pkgs, ... }:
+    perSystem = { inputs', pkgs, system, ... }:
       let
+        # runtime-tauri's SDK carries build-tools 34, the Android Gradle plugin needs 35, and
+        # Gradle cannot install it into the read-only store.
+        androidHome = "${((import inputs.nixpkgs {
+          inherit system;
+          config = { allowUnfree = true; android_sdk.accept_license = true; };
+        }).androidenv.composeAndroidPackages {
+          platformVersions = [ "34" "36" ];
+          buildToolsVersions = [ "34.0.0" "35.0.0" ];
+          includeNDK = true;
+          ndkVersions = [ "28.2.13676358" ];
+          cmakeVersions = [ "3.22.1" ];
+        }).androidsdk}/libexec/android-sdk";
+
         # Each shell builds on exactly one base shell, so exactly one Rust toolchain
         # is on PATH.
         mkAppShell = base: pkgs.mkShell {
@@ -56,7 +69,15 @@
           else inputs'.holonix.devShells.default
         );
 
-        devShells.androidDev = mkAppShell inputs'.runtime-tauri.devShells.tauriAndroidDev;
+        devShells.androidDev = pkgs.mkShell {
+          inputsFrom = [ (mkAppShell inputs'.runtime-tauri.devShells.tauriAndroidDev) ];
+          shellHook = ''
+            export ANDROID_HOME="${androidHome}"
+            export ANDROID_SDK_ROOT="${androidHome}"
+            export NDK_HOME="${androidHome}/ndk/28.2.13676358"
+            export ANDROID_NDK="$NDK_HOME" ANDROID_NDK_ROOT="$NDK_HOME" ANDROID_NDK_HOME="$NDK_HOME"
+          '';
+        };
       };
   };
 }

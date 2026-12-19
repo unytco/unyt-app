@@ -29,8 +29,9 @@ import { adjustSmartEllipsis, extractBadgeText } from "./shared/shared-render";
 import { SlInputElement } from "../../types/global";
 import { HeldContactsScope } from "../../services/db/held-contacts";
 import { agentSettingsDB } from "../../services/db/agent-settings-db";
-import { getCopy } from "../../copy/copy";
+import { fillCopy, getCopy } from "../../copy/copy";
 import { toUserError } from "../../utils/formatters";
+import { commandErrorKind, type SaveOutcome } from "../../types/runtime";
 import { registerForLocaleRefresh } from "../../copy/locale-refresh";
 import "../error-message";
 
@@ -350,6 +351,7 @@ export class HistoryView extends LiveLitElement {
   }
 
   private async downloadDetailedHistory(): Promise<void> {
+    this._toastMessage = null;
     try {
       const history = this._historyTableV2?.allTransactions ?? [];
       await this.ensureCSVExporterInitialized();
@@ -364,23 +366,34 @@ export class HistoryView extends LiveLitElement {
         return;
       }
 
-      const success = await this.csvExporter.downloadDetailedHistory(history);
-      if (success) {
-        this._toastVariant = "success";
-        this._toastMessage = [getCopy("successfully-downloaded-detailed-history"), ""];
-      } else {
-        console.log("No transaction data to export - showing toast");
-        this._toastVariant = "error";
-        this._toastMessage = [
-          getCopy("no-transaction-data-to-export"),
-          getCopy("no-transaction-data-to-export"),
-        ];
-      }
+      this._showExportOutcome(
+        await this.csvExporter.downloadDetailedHistory(history),
+        getCopy("no-transaction-data-to-export")
+      );
     } catch (err) {
       console.error("Failed to download detailed history CSV:", err);
-      this._toastVariant = "error";
-      this._toastMessage = toUserError(err);
+      this._showExportFailure(err);
     }
+  }
+
+  /** A cancelled save shows no toast. */
+  private _showExportOutcome(saved: SaveOutcome | null, nothingToExport: string): void {
+    if (saved === null) {
+      this._toastVariant = "error";
+      this._toastMessage = [nothingToExport, ""];
+    } else if (saved.outcome === "saved") {
+      this._toastVariant = "success";
+      this._toastMessage = [fillCopy("file-saved", { file: saved.file_name }), ""];
+    }
+  }
+
+  /** A thrown Error comes from this side; anything else is the save command's own failure. */
+  private _showExportFailure(err: unknown): void {
+    this._toastVariant = "error";
+    if (err instanceof Error) this._toastMessage = toUserError(err);
+    else if (commandErrorKind(err) === "write")
+      this._toastMessage = [getCopy("file-not-saved-choose-folder"), ""];
+    else this._toastMessage = [getCopy("file-not-saved"), ""];
   }
 
   private getNote(tx: Transaction): string {
@@ -395,6 +408,7 @@ export class HistoryView extends LiveLitElement {
   }
 
   private async downloadASmartAgreementInteraction(): Promise<void> {
+    this._toastMessage = null;
     try {
       const history = this._historyTableV2?.allTransactions ?? [];
       await this.ensureCSVExporterInitialized();
@@ -409,22 +423,13 @@ export class HistoryView extends LiveLitElement {
         return;
       }
 
-      const success = await this.csvExporter.downloadASmartAgreementInteraction(history);
-      if (success) {
-        this._toastVariant = "success";
-        this._toastMessage = [getCopy("successfully-downloaded-smart-agreement-interactions"), ""];
-      } else {
-        console.log("No agreement data to export - showing toast");
-        this._toastVariant = "error";
-        this._toastMessage = [
-          getCopy("no-agreement-data-to-export"),
-          getCopy("no-agreement-data-to-export"),
-        ];
-      }
+      this._showExportOutcome(
+        await this.csvExporter.downloadASmartAgreementInteraction(history),
+        getCopy("no-agreement-data-to-export")
+      );
     } catch (err) {
       console.error("Failed to download agreement interaction CSV:", err);
-      this._toastVariant = "error";
-      this._toastMessage = toUserError(err);
+      this._showExportFailure(err);
     }
   }
 
@@ -606,6 +611,7 @@ export class HistoryView extends LiveLitElement {
                   name="download"
                   slot="prefix"
                 ></sl-icon>
+                <span slot="prefix" class="visually-hidden">${getCopy("export-csv")}</span>
               </sl-button>
               <sl-menu>
                 <sl-menu-item @click=${this.downloadDetailedHistory}>

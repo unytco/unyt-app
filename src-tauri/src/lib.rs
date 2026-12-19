@@ -1,6 +1,8 @@
 mod account_check;
 mod account_restore;
 mod agent_key_backup;
+#[cfg(target_os = "android")]
+mod android;
 mod app_config;
 mod arc_factor;
 mod command_error;
@@ -10,6 +12,7 @@ mod keystore_restore;
 mod launch_values;
 mod navigation;
 mod runtime;
+mod save_file;
 mod single_instance;
 #[cfg(desktop)]
 mod updater;
@@ -72,8 +75,13 @@ pub fn run() {
         agent_key_backup::quit_app,
         deep_link::take_open_links,
         deep_link::restart_app,
+        save_file::save_text_file,
         #[cfg(desktop)]
         updater::install_update,
+        #[cfg(target_os = "android")]
+        android::move_task_to_back,
+        #[cfg(target_os = "android")]
+        android::fit_to_keyboard,
     ]);
     // Every restart, the updater's included, starts the new process with this `Env`'s arguments.
     builder = builder.manage(deep_link::without_link_args(tauri::Env::default()));
@@ -99,6 +107,15 @@ pub fn run() {
 
     builder = builder.plugin(navigation::init());
     builder = builder.plugin(launch_values::init());
+
+    // Not in setup: there an Android plugin registers while holding the plugin store, and waits
+    // on the UI thread, which can be blocked on that store loading the first webview.
+    #[cfg(mobile)]
+    {
+        builder = builder
+            .plugin(tauri_plugin_barcode_scanner::init())
+            .plugin(tauri_plugin_safe_area_insets_css::init());
+    }
 
     #[cfg(desktop)]
     {
@@ -181,16 +198,6 @@ pub fn run() {
 
         let handle = app.handle().clone();
 
-        #[cfg(mobile)]
-        {
-            tracing::debug!(target: "unyt", "Mobile platform detected, adding mobile-specific plugins");
-            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
-            tracing::debug!(target: "unyt", "Added barcode scanner plugin");
-            app.handle()
-                .plugin(tauri_plugin_safe_area_insets_css::init())?;
-            tracing::debug!(target: "unyt", "Added safe area insets CSS plugin");
-        }
-
         // Drive app setup off the `LairReady` runtime status rather than the
         // plugin's raw `holochain://ready` event. `unlock_lair` boots the
         // conductor (which fires `holochain://ready`) but only marks `LairReady`
@@ -252,8 +259,7 @@ pub fn run() {
         // re-invokes `unlock_lair`, which then boots and fires `holochain://ready`.
         let handle_for_unlock = handle.clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(e) =
-                runtime::boot::lair::unlock_lair(handle_for_unlock.clone(), None).await
+            if let Err(e) = runtime::boot::lair::unlock_lair(handle_for_unlock.clone(), None).await
             {
                 info!("Lair is locked or awaiting initial password: {}", e);
             }
@@ -358,6 +364,29 @@ mod tests {
             "unyt-app-dev"
         );
         assert_eq!(dev.updater_pubkey, "");
+    }
+
+    #[test]
+    fn the_android_project_is_the_app_tauri_conf_names() {
+        let conf = parse(CONFIG);
+        let package = conf["identifier"].as_str().unwrap().replace('-', "_");
+        let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/android");
+        let read = |path: &str| std::fs::read_to_string(project.join(path)).unwrap();
+
+        let gradle = read("app/build.gradle.kts");
+        assert!(gradle.contains(&format!("namespace = \"{package}\"")));
+        assert!(gradle.contains(&format!("applicationId = \"{package}\"")));
+        let activity = format!(
+            "app/src/main/java/{}/MainActivity.kt",
+            package.replace('.', "/")
+        );
+        assert!(read(&activity).starts_with(&format!("package {package}\n")));
+        assert!(read("app/src/main/AndroidManifest.xml").contains(&format!(
+            "android:scheme=\"{}\"",
+            conf["plugins"]["deep-link"]["mobile"][0]["scheme"][0]
+                .as_str()
+                .unwrap()
+        )));
     }
 
     #[test]

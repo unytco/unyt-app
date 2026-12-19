@@ -17,7 +17,7 @@ The Tauri shell (`src-tauri/`) wraps the white-label UI, a Holochain conductor, 
 | `tauri_plugin_single_instance` | Desktop | Prevents duplicate app instances (skipped when `AGENT_ID` env is set, allowing multi-instance dev) |
 | `tauri_plugin_updater` | Desktop | Installs a signed update when the user asks for it (`install_update`) |
 | `tauri_plugin_barcode_scanner` | Mobile | Camera-based barcode/QR scanning |
-| `tauri_plugin_safe_area_insets_css` | Mobile | CSS insets for device notches and safe areas |
+| `tauri_plugin_safe_area_insets_css` | Mobile | Sends keyboard shown and hidden events. Its JS package, once imported, sets `--safe-area-inset-top` and `--safe-area-inset-bottom` to the status and navigation bar heights, from Android 11 |
 
 ---
 
@@ -37,6 +37,8 @@ Commands are Rust functions exposed to the frontend via `tauri::generate_handler
 | `open_dashboard` | Returns the main window to the network dashboard |
 | `ui_ready` | The webview rendered its first screen: shows the main window (built hidden) and closes the splash, once |
 | `open_logs_folder` | Reveals the app log directory in the system file manager |
+| `move_task_to_back` | Sends the app to the background, as Android does with a back press. The UI calls it for a press nothing on screen uses when no page is left to go back to. Android only. |
+| `fit_to_keyboard` | Ends the webview at the top of the keyboard, or at the bottom of the screen when the keyboard is down. The UI calls it on each keyboard event of the safe area plugin. Android only, and does nothing before Android 11. |
 
 ### Links
 
@@ -86,6 +88,12 @@ If the app restarts during a join that needs verification in the join dialog, th
 | `choose_keystore_backup`, `read_keystore_backup`, `check_backup_passphrase`, `discard_pending_restore`, `restore_account` | Restore an account from a `.unytkey` file at a first start, in a new keystore around its key |
 | `retry_account_restore`, `abandon_account_restore`, `join_fresh_after_restore` | Try again and start over on a failed account restore, and join as a new member while the restore waits for a chain |
 | `check_account_again` | Check again and Try again now on the old-copy check |
+
+### Files
+
+| Command | Purpose |
+|---------|---------|
+| `save_text_file` | Saves text where the user picks, offering a file name and its file type. On Android the user picks through the system file picker. |
 
 ### Updates
 

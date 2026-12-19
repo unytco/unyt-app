@@ -317,11 +317,18 @@ build-linux-default build-linux-zero: install fix-artifacts
 	TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(TAURI_SIGNING_PRIVATE_KEY_PASSWORD)" \
 	yarn tauri build --bundles deb $(if $(APP_CONFIG),--config "$(APP_CONFIG)")
 
-build-android: install
-	yarn tauri android build --debug
+# 64-bit only: wasmer-vm does not build for i686, and 32-bit phones are not a target.
+ANDROID_TARGETS ?= aarch64 x86_64
 
-build-android-release: install
-	yarn tauri android build
+# tauri-build writes acl-manifests.json for the target it builds. The tracked copy is the desktop
+# set, which the UI's plugin-invoke-paths test reads.
+build-android: build
+	yarn tauri android build --debug --target $(ANDROID_TARGETS)
+	git checkout -- src-tauri/gen/schemas/acl-manifests.json
+
+build-android-release: build
+	yarn tauri android build --target $(ANDROID_TARGETS)
+	git checkout -- src-tauri/gen/schemas/acl-manifests.json
 
 build-android-full: install
 	HOLOCHAIN_ARC_FACTOR=0 nix develop --accept-flake-config .#androidDev --command bash -c "make build-android-release"

@@ -1,3 +1,4 @@
+import { visuallyHidden } from "../../../styles/visually-hidden";
 export const transactionStyles = new CSSStyleSheet();
 transactionStyles.replaceSync(`
   :host {
@@ -82,6 +83,15 @@ transactionStyles.replaceSync(`
     display: none;
     gap: 16px;
     margin-left: 6px;
+  }
+
+  /* Names an icon-only action button: for screen readers at tablet width, under the icon at phone width. */
+  .action-word {
+    display: none;
+  }
+
+  .visually-hidden {
+    ${visuallyHidden}
   }
 
   table {
@@ -994,6 +1004,11 @@ transactionStyles.replaceSync(`
     display: flex;
     align-items: center;
     gap: 8px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
   }
 
   .section-header-action.caret {
@@ -1227,11 +1242,15 @@ transactionStyles.replaceSync(`
       margin-inline-end: 0;
     }
     .swap-btn::part(label) {
-      display: none;
+      ${visuallyHidden}
     }
     .swap-btn::part(base) {
       margin-top: 4px;
       padding: 0 10px;
+    }
+    .action-word {
+      display: block;
+      ${visuallyHidden}
     }
     .role-label {
       font-size: 12px;
@@ -1530,6 +1549,73 @@ transactionStyles.replaceSync(`
     .interaction-table-view .interaction-cards {
       display: block;
     }
+    .mobile-actions > sl-button::part(base),
+    .mobile-actions sl-dropdown sl-button::part(base) {
+      min-width: 44px;
+      height: 44px;
+      line-height: 42px;
+    }
+    /* A 44px hit area around each 16px icon, with the icon where it was. */
+    .section-header-action.refresh {
+      padding: 14px;
+      margin: -14px;
+    }
+    .section-header-action.caret {
+      padding: 14px 4px 14px 24px;
+      margin: -14px -4px -14px -24px;
+    }
+    /* A claim card's 26px buttons sit in a row, each hit area 44px and stopping short of the other. */
+    .interaction-card .card-actions:has(.action-button-icon-only) {
+      flex-direction: row;
+      gap: 18px;
+    }
+    .interaction-card sl-button.action-button-icon-only {
+      height: 44px;
+      padding: 9px;
+      margin: -9px;
+    }
+    .swap-btn::part(base),
+    .mobile-actions :is(.bridges-dropdown, .transaction-dropdown) sl-button::part(base) {
+      display: grid;
+      grid-template-areas: "icon caret" "word word";
+      justify-content: center;
+      align-content: center;
+      align-items: center;
+      row-gap: 2px;
+      height: auto;
+      min-height: 52px;
+      padding: 6px 10px 5px;
+      line-height: 1;
+    }
+    .swap-btn::part(base) {
+      grid-template-areas: "icon" "word";
+    }
+    .swap-btn::part(prefix),
+    .mobile-actions :is(.bridges-dropdown, .transaction-dropdown) sl-button::part(prefix) {
+      grid-area: icon;
+      justify-content: center;
+    }
+    .mobile-actions :is(.bridges-dropdown, .transaction-dropdown) sl-button::part(caret) {
+      grid-area: caret;
+    }
+    .swap-btn::part(label),
+    .mobile-actions :is(.bridges-dropdown, .transaction-dropdown) sl-button::part(label) {
+      display: block;
+      position: static;
+      width: auto;
+      height: auto;
+      clip-path: none;
+      grid-area: word;
+      padding: 0;
+    }
+    .action-word {
+      position: static;
+      width: auto;
+      height: auto;
+      clip-path: none;
+      font-size: 11px;
+      text-align: center;
+    }
   }
 
   /* Mobile card styles */
@@ -1689,6 +1775,19 @@ transactionStyles.replaceSync(`
     flex-direction: column;
     align-items: flex-end;
     gap: 4px;
+  }
+  .interaction-card .card-right:has(.card-review, .action-button-icon-only) {
+    width: auto;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+  .interaction-card .card-left:has(+ .card-right :is(.card-review, .action-button-icon-only)) {
+    width: auto;
+    flex: 1 1 0;
+  }
+  .card-review::part(base) {
+    height: 44px;
+    line-height: 42px;
   }
   .interaction-card .card-note {
     display: block;

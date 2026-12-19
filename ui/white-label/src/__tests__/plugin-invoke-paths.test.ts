@@ -38,9 +38,11 @@ const manifests = Object.values(
   }) as Record<string, Record<string, PluginManifest>>
 )[0]!;
 
-/** `core:window:allow-close` names permission `allow-close` of plugin `core:window`. */
+/** `core:window:allow-close` names permission `allow-close` of plugin `core:window`, and
+ * `allow-quit-app` names one of the app's own. */
 function splitIdentifier(identifier: string): [plugin: string, permission: string] {
   const at = identifier.lastIndexOf(":");
+  if (at === -1) return ["__app-acl__", identifier];
   return [identifier.slice(0, at), identifier.slice(at + 1)];
 }
 
@@ -63,17 +65,25 @@ function allowedBy(plugin: string, permission: string): string[] {
   );
 }
 
-function allowedOn(platform: string): Set<string> {
+function allowedOn(platform: string, window = WINDOW): Set<string> {
   return new Set(
     capabilities
-      .filter(c => c.windows.includes(WINDOW) && (!c.platforms || c.platforms.includes(platform)))
+      .filter(c => c.windows.includes(window) && (!c.platforms || c.platforms.includes(platform)))
       .flatMap(c => c.permissions)
       .flatMap(p => allowedBy(...splitIdentifier(typeof p === "string" ? p : p.identifier)))
   );
 }
 
+/** Tauri reads `plugin:app` as its own `core:app` plugin. */
+function pluginKey(name: string): string {
+  return manifests[name] || !manifests[`core:${name}`] ? name : `core:${name}`;
+}
+
 const invokes = productionSources.flatMap(([path, source]) =>
-  [...source.matchAll(/plugin:([\w-]+)\|(\w+)/g)].map(m => ({ call: `${m[1]}|${m[2]}`, path }))
+  [...source.matchAll(/plugin:([\w-]+)\|(\w+)/g)].map(m => ({
+    call: `${pluginKey(m[1]!)}|${m[2]}`,
+    path,
+  }))
 );
 
 describe("an invoke path names a command the capabilities allow", () => {
@@ -103,5 +113,19 @@ describe("an invoke path names a command the capabilities allow", () => {
       .filter(({ call }) => !allowed.has(call))
       .map(({ call, path }) => `${call} (${path})`);
     expect(refused).toEqual([]);
+  });
+});
+
+describe("the Android back button and keyboard wiring", () => {
+  const calls = [
+    "core:app|register_listener",
+    "core:app|remove_listener",
+    "__app-acl__|move_task_to_back",
+    "__app-acl__|fit_to_keyboard",
+  ];
+
+  it.each(["main", "splashscreen"])("is allowed in the %s window, which loads it", window => {
+    const allowed = allowedOn("android", window);
+    expect(calls.filter(call => !allowed.has(call))).toEqual([]);
   });
 });

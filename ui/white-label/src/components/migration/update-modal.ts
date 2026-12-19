@@ -3,6 +3,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { SignalWatcher } from "@tnesh-stack/signals";
 import "@shoelace-style/shoelace/dist/components/spinner/spinner.js";
 import { sharedVars } from "../../styles/global-vars";
+import { BackPressController } from "../../utils/back-press";
 import {
   migrationUpdateService,
   getMigrationServiceUrl,
@@ -65,6 +66,12 @@ export class MigrationUpdateModal extends SignalWatcher(LitElement) {
   @property({ attribute: false }) outcome: UpdateCheckOutcome | null = null;
 
   @state() private _buildAttempt: InAppUpdateAttempt | null = null;
+
+  private _back = new BackPressController(
+    this,
+    () => this.open,
+    () => this._close()
+  );
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -372,6 +379,15 @@ export class MigrationUpdateModal extends SignalWatcher(LitElement) {
       .dialog-close:hover {
         color: #fff;
         background: rgba(255, 255, 255, 0.1);
+      }
+
+      @media (max-width: 425px) {
+        .dialog-close {
+          top: 4px;
+          right: 4px;
+          width: 44px;
+          height: 44px;
+        }
       }
 
       h2 {

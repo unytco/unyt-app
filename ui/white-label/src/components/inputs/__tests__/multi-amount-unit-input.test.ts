@@ -421,3 +421,65 @@ describe("multi-amount-unit-input rows a link filled", () => {
     expect(fetchSpy).toHaveBeenCalled();
   });
 });
+
+describe("multi-amount-unit-input moving an amount without drag and drop", () => {
+  const moveButtons = (el: any): HTMLElement[] => [
+    ...el.shadowRoot.querySelectorAll('[data-testid="unyt-amount-move"]'),
+  ];
+
+  it("moves an amount to the other side, and warns when that side holds its unit already", async () => {
+    const el = await mount({
+      visibleSections: "both",
+      allowMultiple: true,
+      amounts: [
+        { amount: "10", unit: ZF, type: "debit" },
+        { amount: "5", unit: HF, type: "debit" },
+        { amount: "2", unit: ZF, type: "credit" },
+      ],
+    });
+    const changed = vi.fn();
+    el.addEventListener("amounts-change", changed);
+
+    moveButtons(el)[0]!.click();
+    moveButtons(el)[1]!.click();
+    await el.updateComplete;
+
+    expect(el.amounts.map((a: any) => a.type)).toEqual(["debit", "credit", "credit"]);
+    expect(changed).toHaveBeenCalledOnce();
+    expect(
+      el.shadowRoot.querySelector('[data-testid="unyt-amount-duplicate-warning"]')
+    ).not.toBeNull();
+  });
+
+  it("offers no move on a disabled form, nor on one that takes a single amount", async () => {
+    const amounts = [
+      { amount: "10", unit: ZF, type: "debit" },
+      { amount: "5", unit: HF, type: "credit" },
+    ];
+    const open = await mount({ visibleSections: "both", amounts });
+    const disabled = await mount({ visibleSections: "both", disabled: true, amounts });
+    const single = await mount({ visibleSections: "both", allowMultiple: false, amounts });
+
+    expect(moveButtons(open)).toHaveLength(2);
+    expect(moveButtons(disabled)).toEqual([]);
+    expect(moveButtons(single)).toEqual([]);
+  });
+
+  it("offers no move that would empty a side the form needs, nor on a form with one side", async () => {
+    const twoSided = await mount({
+      visibleSections: "both",
+      requireBothCreditAndDebit: true,
+      amounts: [
+        { amount: "10", unit: ZF, type: "debit" },
+        { amount: "5", unit: HF, type: "credit" },
+      ],
+    });
+    const oneSided = await mount({
+      visibleSections: "debit",
+      amounts: [{ amount: "10", unit: ZF, type: "debit" }],
+    });
+
+    expect(moveButtons(twoSided)).toEqual([]);
+    expect(moveButtons(oneSided)).toEqual([]);
+  });
+});

@@ -77,6 +77,7 @@ import { NetworkAgent } from "./components/network-graph";
 import { contactsDB } from "./services/db/contacts-db";
 import { voucherDB } from "./services/db/voucher-db";
 import { fireAndForget } from "./utils/fire-and-forget";
+import { listenFromPageStart } from "./utils/page-start-ipc";
 
 // Restore-flow notice copy (one home — used by the finishing toast + the two
 // outcome notices): balance-safe reassurance for the too-early wait, actionable
@@ -358,17 +359,15 @@ export class AppRoot extends SignalWatcher(LitElement) {
     this.addEventListener("open-update-modal", this._boundOpenUpdateModalFromCache);
 
     if (isTauriContext()) {
-      import("@tauri-apps/api/event").then(({ listen }) => {
-        listen("runtime://conductor-disconnected", () => {
-          this._sessionRestoreTriggered = false;
-        }).then(unlisten => (this._unlistenConductorDisconnected = unlisten));
+      listenFromPageStart("runtime://conductor-disconnected", () => {
+        this._sessionRestoreTriggered = false;
+      }).then(unlisten => (this._unlistenConductorDisconnected = unlisten));
 
-        listen<string>("runtime://conductor-health", event => {
-          if (event.payload === "recovered") {
-            this._showConnectionError = false;
-          }
-        }).then(unlisten => (this._unlistenConductorHealth = unlisten));
-      });
+      listenFromPageStart<string>("runtime://conductor-health", event => {
+        if (event.payload === "recovered") {
+          this._showConnectionError = false;
+        }
+      }).then(unlisten => (this._unlistenConductorHealth = unlisten));
     }
   }
 
@@ -1184,7 +1183,7 @@ export class AppRoot extends SignalWatcher(LitElement) {
 
       .container {
         /* Fixed footer does not consume flex space; reserve its height so content borders stay visible */
-        --app-footer-reserve: calc(56px + env(safe-area-inset-bottom, 0px));
+        --app-footer-reserve: calc(56px + var(--app-safe-area-bottom));
         display: flex;
         flex-direction: column;
         height: 100vh;
@@ -1331,18 +1330,34 @@ export class AppRoot extends SignalWatcher(LitElement) {
         left: 0;
         right: 0;
         width: 100%;
-        height: 40px;
+        height: calc(40px + var(--app-safe-area-bottom));
         box-sizing: border-box;
         z-index: 1000;
-        padding-bottom: calc(14px + env(safe-area-inset-bottom));
+        padding-bottom: calc(14px + var(--app-safe-area-bottom));
       }
 
       .footer-content {
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 12px;
         width: 100%;
         margin: 0 auto;
+      }
+
+      .footer-right {
+        flex-shrink: 0;
+      }
+
+      /* Light status bar icons need a dark strip under them. The banner carries it when shown,
+         else the navigation bar does. */
+      migration-update-banner {
+        border-top: var(--app-safe-area-top) solid var(--sl-color-neutral-700);
+      }
+
+      migration-update-banner + navigation-bar {
+        height: 60px;
+        padding-top: 0;
       }
 
       .address {
@@ -1353,6 +1368,13 @@ export class AppRoot extends SignalWatcher(LitElement) {
         display: flex;
         align-items: center;
         gap: 4px;
+        min-width: 0;
+        white-space: nowrap;
+      }
+      .address .network-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .address a {
         color: #0febc6a3;
@@ -1391,6 +1413,13 @@ export class AppRoot extends SignalWatcher(LitElement) {
           padding: 0 2px;
           padding-bottom: var(--app-footer-reserve);
         }
+        .footer {
+          padding-left: 12px;
+          padding-right: 12px;
+        }
+        .address {
+          font-size: 12px;
+        }
       }
     `,
     customVars,
@@ -1428,7 +1457,8 @@ export class AppRoot extends SignalWatcher(LitElement) {
   // to avoid an orphaned leading pipe. One home, used by every footer copy.
   private _renderPoweredBy() {
     const name = this._activeNetworkDisplayName;
-    return html`${name ? `${name} | ` : ""}Powered by <a @click=${this._openUnytLink}>Unyt</a>`;
+    return html`${name ? html`<span class="network-name">${name}</span> | ` : ""}Powered by
+      <a @click=${this._openUnytLink}>Unyt</a>`;
   }
 
   // Footer-right connection/sync status, shared by the app-view footer and the onboarding footer so

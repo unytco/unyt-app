@@ -1,4 +1,5 @@
 import { css } from "lit";
+import { visuallyHidden } from "../../styles/visually-hidden";
 
 /**
  * Shared layout for system / lane wizards: overlay, card, header, body column, main scroll, footer.
@@ -171,6 +172,8 @@ export const wizardShellFrameStyles = css`
     .wizard-content.step-confirmation {
       top: 0;
       height: 100%;
+      padding-top: var(--app-safe-area-top);
+      padding-bottom: var(--app-safe-area-bottom);
     }
 
     .wizard-body {
@@ -390,6 +393,37 @@ export const wizardStepNavStyles = css`
       width: 100px !important;
       height: calc(100% - 2 * var(--sl-spacing-small)) !important;
       transform: translate(calc(var(--step-index, 0) * (100px + 8px)), 0) !important;
+    }
+  }
+
+  /* Every step fits as a numbered chip; the step's own heading names it on screen. */
+  @media (max-width: 425px) {
+    .step-nav {
+      gap: 4px;
+      overflow-x: visible;
+    }
+
+    .step-item {
+      flex: 1 1 0;
+      width: auto;
+      min-width: 0;
+      max-width: none;
+      min-height: 44px;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .step-item.active {
+      background: var(--sl-color-primary-600);
+      border-radius: var(--sl-border-radius-medium);
+    }
+
+    .step-label {
+      ${visuallyHidden}
+    }
+
+    .active-indicator {
+      display: none;
     }
   }
 `;
