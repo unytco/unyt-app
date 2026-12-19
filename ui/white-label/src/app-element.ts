@@ -77,6 +77,7 @@ import { NetworkAgent } from "./components/network-graph";
 import { contactsDB } from "./services/db/contacts-db";
 import { voucherDB } from "./services/db/voucher-db";
 import { fireAndForget } from "./utils/fire-and-forget";
+import { listenFromPageStart } from "./utils/page-start-ipc";
 
 // Restore-flow notice copy (one home — used by the finishing toast + the two
 // outcome notices): balance-safe reassurance for the too-early wait, actionable
@@ -358,17 +359,15 @@ export class AppRoot extends SignalWatcher(LitElement) {
     this.addEventListener("open-update-modal", this._boundOpenUpdateModalFromCache);
 
     if (isTauriContext()) {
-      import("@tauri-apps/api/event").then(({ listen }) => {
-        listen("runtime://conductor-disconnected", () => {
-          this._sessionRestoreTriggered = false;
-        }).then(unlisten => (this._unlistenConductorDisconnected = unlisten));
+      listenFromPageStart("runtime://conductor-disconnected", () => {
+        this._sessionRestoreTriggered = false;
+      }).then(unlisten => (this._unlistenConductorDisconnected = unlisten));
 
-        listen<string>("runtime://conductor-health", event => {
-          if (event.payload === "recovered") {
-            this._showConnectionError = false;
-          }
-        }).then(unlisten => (this._unlistenConductorHealth = unlisten));
-      });
+      listenFromPageStart<string>("runtime://conductor-health", event => {
+        if (event.payload === "recovered") {
+          this._showConnectionError = false;
+        }
+      }).then(unlisten => (this._unlistenConductorHealth = unlisten));
     }
   }
 

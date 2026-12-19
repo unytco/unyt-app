@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { customElement, query, state } from "lit/decorators.js";
 import { SignalWatcher } from "@tnesh-stack/signals";
@@ -11,6 +11,7 @@ import {
   type ExportAgentKeyOutcome,
 } from "../types/runtime";
 import { isTauriContext } from "../utils/conts";
+import { listenFromPageStart } from "../utils/page-start-ipc";
 import { backupPrompt } from "../services/backup-prompt-service";
 import { fillCopy, getCopy } from "../copy/copy";
 import { defaultButtonStyles } from "../styles/global-css";
@@ -42,7 +43,7 @@ export class AgentKeyBackupModal extends SignalWatcher(LitElement) {
   override async connectedCallback() {
     super.connectedCallback();
     if (isTauriContext()) {
-      this._unlisteners.push(await listen("agent-key-export", () => this.open()));
+      this._unlisteners.push(await listenFromPageStart("agent-key-export", () => this.open()));
     }
   }
 

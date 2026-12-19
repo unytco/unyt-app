@@ -9,6 +9,7 @@ import type { Transaction } from "../types/transactions";
 import { agreementsMenu } from "../utils/agreements-menu";
 import { newestVersion } from "../utils/agreement-versions";
 import { isTauriContext } from "../utils/conts";
+import { listenFromPageStart } from "../utils/page-start-ipc";
 import { isTimeoutError } from "../utils/formatters";
 import { showToast } from "../utils/toast";
 import { connectionService } from "./client/connection-service";
@@ -95,8 +96,7 @@ export class DeepLinkService {
     this.started = true;
     if (!isTauriContext()) return;
     try {
-      const { listen } = await import("@tauri-apps/api/event");
-      await listen(LINKS_WAITING, () => void this.take());
+      await listenFromPageStart(LINKS_WAITING, () => void this.take());
     } catch (e) {
       console.error("[DeepLink] Could not listen for links:", e);
     }

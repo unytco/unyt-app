@@ -1,6 +1,7 @@
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { invoke, PluginListener } from "@tauri-apps/api/core";
 import type { SaveOutcome } from "../types/runtime";
+import { callFromPageStart } from "./page-start-ipc";
 
 /** The app's launch-values plugin sets `__unytPlatform` before the page's scripts run. */
 export function isAndroid(): boolean {
@@ -54,7 +55,10 @@ async function listenForBackPresses(): Promise<void> {
       .unregister()
       .catch(error => console.error("back button:", error));
   }
-  const listener = await onBackButtonPress(handleBackPress);
+  const listener = await callFromPageStart(
+    () => onBackButtonPress(handleBackPress),
+    "the back button listener"
+  );
   sessionStorage.setItem(BACK_LISTENER_KEY, String(listener.channelId));
 }
 
@@ -64,7 +68,10 @@ async function listenForBackPresses(): Promise<void> {
 async function fitToSystemBarsAndKeyboard(): Promise<void> {
   const safeArea = await import("@saurl/tauri-plugin-safe-area-insets-css-api");
   const fit = () => invoke("fit_to_keyboard").catch(error => console.error("keyboard:", error));
-  await Promise.all([safeArea.onKeyboardShown(fit), safeArea.onKeyboardHidden(fit)]);
+  await Promise.all([
+    callFromPageStart(() => safeArea.onKeyboardShown(fit), "the keyboard listener"),
+    callFromPageStart(() => safeArea.onKeyboardHidden(fit), "the keyboard listener"),
+  ]);
 }
 
 if (isAndroid()) {

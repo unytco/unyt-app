@@ -21,8 +21,11 @@ const h = vi.hoisted(() => {
   const resetForSwitch = vi.fn();
   const pending: Array<() => void> = [];
   const initializeApp = vi.fn(() => new Promise<void>(resolve => pending.push(resolve)));
-  const invoke = vi.fn(async () => undefined);
-  return { teardown, resetForSwitch, initializeApp, invoke, pending };
+  const invoke = vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined);
+  const listen = vi.fn(
+    async (_event: string, _handler: (event: { payload: unknown }) => void) => () => {}
+  );
+  return { teardown, resetForSwitch, initializeApp, invoke, listen, pending };
 });
 
 vi.mock("../connection-service", () => ({ connectionService: { teardown: h.teardown } }));
@@ -30,6 +33,7 @@ vi.mock("../boot-service", () => ({
   bootService: { initializeApp: h.initializeApp, resetForSwitch: h.resetForSwitch },
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: h.invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: h.listen }));
 
 import { SessionManagerService } from "../session-manager";
 
@@ -197,5 +201,84 @@ describe("SessionManager live rebind (holochain-rebound)", () => {
 
     await expect(sm.switchTo("app-X")).resolves.toBeUndefined();
     expect(h.invoke).toHaveBeenCalledWith("open_network", { appId: "app-X" });
+  });
+
+  describe("the rebound listener Tauri refused at page start", () => {
+    let manager: SessionManagerService | undefined;
+
+    beforeEach(() => {
+      (window as any).__TAURI_INTERNALS__ = {};
+      (window as any).__HC_TAURI_HOLOCHAIN__ = { INSTALLED_APP_ID: "" };
+      h.listen.mockReset();
+    });
+
+    afterEach(() => {
+      manager?.dispose();
+      manager = undefined;
+      vi.useRealTimers();
+      delete (window as any).__TAURI_INTERNALS__;
+      delete (window as any).__HC_TAURI_HOLOCHAIN__;
+    });
+
+    it.each([
+      [
+        "a debug build",
+        'event.listen not allowed on window "main", webview "main", URL: about:blank\n\nallowed on: [windows: "main", URL: local]',
+      ],
+      ["a release build", "Command plugin:event|listen not allowed by ACL"],
+    ])("is listened for again, and tapping a network enters it, in %s", async (_build, refusal) => {
+      let rebound: ((event: { payload: unknown }) => void) | undefined;
+      h.listen.mockRejectedValueOnce(refusal).mockImplementation(async (event, handler) => {
+        if (event === "holochain://rebound") rebound = handler;
+        return () => {};
+      });
+      h.invoke.mockImplementation(async (command: unknown) => {
+        if (command === "open_network") rebound?.({ payload: { seq: 1, app_id: "app-A" } });
+      });
+
+      const info = vi.spyOn(console, "info");
+      manager = new SessionManagerService();
+      await vi.waitFor(() => expect(rebound).toBeDefined());
+      const entering = manager.switchTo("app-A");
+      await vi.waitFor(() => expect(h.pending).toHaveLength(1));
+      h.pending.shift()!();
+      await entering;
+      await tick();
+
+      expect(h.listen).toHaveBeenCalledTimes(2);
+      expect(info).toHaveBeenCalledWith(
+        "Tauri allowed to listen for holochain://rebound on attempt 2"
+      );
+      info.mockRestore();
+      expect((window as any).__HC_TAURI_HOLOCHAIN__.INSTALLED_APP_ID).toBe("app-A");
+      expect(manager.currentAppId.get()).toBe("app-A");
+      expect(manager.mode.get()).toBe("app");
+      expect(manager.lifecycle.get()).toBe("ready");
+    });
+
+    it.each([
+      ["another error", () => Promise.reject(new Error("IPC unavailable")), 1],
+      [
+        "a refusal that never ends",
+        () => Promise.reject("Command plugin:event|listen not allowed by ACL"),
+        8,
+      ],
+    ])("leaves the window where it is after %s", async (_case, listen, attempts) => {
+      vi.useFakeTimers();
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      h.listen.mockImplementation(listen);
+
+      manager = new SessionManagerService();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await manager.switchTo("app-A");
+
+      expect(h.listen).toHaveBeenCalledTimes(attempts);
+      expect(h.invoke).not.toHaveBeenCalledWith("open_network", { appId: "app-A" });
+      expect(manager.mode.get()).toBe("home");
+      expect(
+        error.mock.calls.filter(([line]) => String(line).includes("network switches"))
+      ).toHaveLength(1);
+      error.mockRestore();
+    });
   });
 });

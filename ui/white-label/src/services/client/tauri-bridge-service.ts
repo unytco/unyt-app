@@ -1,8 +1,9 @@
 import { Signal } from "@tnesh-stack/signals";
-import { listen, UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { RuntimeStatus, RUNTIME_STATUS, BACKEND_COMMANDS } from "../../types/runtime";
 import { isTauriContext } from "../../utils/conts";
+import { listenFromPageStart } from "../../utils/page-start-ipc";
 import { connectionService } from "./connection-service";
 import { sessionManager } from "./session-manager";
 
@@ -60,59 +61,68 @@ class TauriBridgeService {
   }
 
   private async _doInit() {
-    // Listen for runtime status updates
-    this._unlistenStatus = await listen<RuntimeStatus>("runtime://status-update", event => {
-      console.debug("TauriBridgeService: Backend status update:", event.payload);
-      this.updateStatus(event.payload);
-    });
+    this._unlistenStatus = await listenFromPageStart<RuntimeStatus>(
+      "runtime://status-update",
+      event => {
+        console.debug("TauriBridgeService: Backend status update:", event.payload);
+        this.updateStatus(event.payload);
+      }
+    );
 
-    // Listen for backend ready event
-    this._unlistenReady = await listen<number>("backend-ready", event => {
+    this._unlistenReady = await listenFromPageStart<number>("backend-ready", event => {
       console.info("TauriBridgeService: Backend is READY on port:", event.payload);
       this.handleBackendReady(event.payload);
     });
 
     // Listen for conductor disconnection (terminal -- heartbeat gave up)
-    this._unlistenDisconnected = await listen("runtime://conductor-disconnected", () => {
-      console.warn("TauriBridgeService: Conductor crashed (heartbeat gave up).");
-      connectionService.handleConductorCrash();
-      sessionManager.clearAllSessions();
-      this.state.set({
-        ...this.state.get(),
-        backendReady: false,
-        status: { status: RUNTIME_STATUS.CONDUCTOR_CRASHED },
-      });
-    });
-
-    // Listen for heartbeat health updates (healthy / disconnected / recovered / crashed)
-    this._unlistenHealth = await listen<string>("runtime://conductor-health", event => {
-      const health = event.payload;
-      console.debug("TauriBridgeService: Conductor health:", health);
-      if (health === "disconnected") {
+    this._unlistenDisconnected = await listenFromPageStart(
+      "runtime://conductor-disconnected",
+      () => {
+        console.warn("TauriBridgeService: Conductor crashed (heartbeat gave up).");
+        connectionService.handleConductorCrash();
+        sessionManager.clearAllSessions();
         this.state.set({
           ...this.state.get(),
-          status: { status: RUNTIME_STATUS.CONDUCTOR_DISCONNECTED },
-        });
-      } else if (health === "recovered") {
-        // Mark the conductor healthy again, but do NOT force READY: the backend emits a
-        // status-update carrying the RESTORED pre-disconnect status (Ready, or a
-        // first-run NetworkSetupRequired), which the status-update listener above
-        // applies. Forcing READY here would bump a first-run user onto the empty
-        // dashboard — the B78-via-heartbeat regression.
-        this.state.set({
-          ...this.state.get(),
-          backendReady: true,
+          backendReady: false,
+          status: { status: RUNTIME_STATUS.CONDUCTOR_CRASHED },
         });
       }
-    });
+    );
+
+    // Listen for heartbeat health updates (healthy / disconnected / recovered / crashed)
+    this._unlistenHealth = await listenFromPageStart<string>(
+      "runtime://conductor-health",
+      event => {
+        const health = event.payload;
+        console.debug("TauriBridgeService: Conductor health:", health);
+        if (health === "disconnected") {
+          this.state.set({
+            ...this.state.get(),
+            status: { status: RUNTIME_STATUS.CONDUCTOR_DISCONNECTED },
+          });
+        } else if (health === "recovered") {
+          // Mark the conductor healthy again, but do NOT force READY: the backend emits a
+          // status-update carrying the RESTORED pre-disconnect status (Ready, or a
+          // first-run NetworkSetupRequired), which the status-update listener above
+          // applies. Forcing READY here would bump a first-run user onto the empty
+          // dashboard: the B78-via-heartbeat regression.
+          this.state.set({
+            ...this.state.get(),
+            backendReady: true,
+          });
+        }
+      }
+    );
 
     // Listen for force-go-home (emitted when an active app is disabled/uninstalled)
-    this._unlistenForceGoHome = await listen<string>("runtime://force-go-home", event => {
-      console.info("TauriBridgeService: force-go-home for app:", event.payload);
-      sessionManager.goHome();
-    });
+    this._unlistenForceGoHome = await listenFromPageStart<string>(
+      "runtime://force-go-home",
+      event => {
+        console.info("TauriBridgeService: force-go-home for app:", event.payload);
+        sessionManager.goHome();
+      }
+    );
 
-    // Proactive check
     this.checkInitialStatus();
   }
 

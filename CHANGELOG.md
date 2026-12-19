@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - UI: **The notice at the top of the screen shows the app's font and its icon.**
 - App: **On Android, the screen makes room for the keyboard, so the field you type in and the dialog's buttons stay in view.**
 - App: **On Android, the app no longer stops on a white screen at startup.**
+- UI: **On Android, tapping a network always opens it, even right after the app starts.**
 
 ### Added
 

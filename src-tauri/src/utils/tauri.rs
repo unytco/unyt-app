@@ -210,9 +210,9 @@ fn begin_handover(handle: AppHandle) {
 }
 
 /// Open the persistent main window once, app-less (unbound = dashboard). The
-/// plugin injects `__HC_TAURI_HOLOCHAIN__` (with an empty `INSTALLED_APP_ID`) plus
-/// the `holochain://rebound` listener, so the window can later be bound to a
-/// network via `rebind_window` without being recreated. Idempotent.
+/// plugin injects `__HC_TAURI_HOLOCHAIN__` (with an empty `INSTALLED_APP_ID`), so
+/// the window can later be bound to a network via `rebind_window` without being
+/// recreated. Idempotent.
 async fn ensure_main_window(handle: &AppHandle) -> anyhow::Result<()> {
     if MAIN_BUILT.load(Ordering::SeqCst) {
         return Ok(());
@@ -300,7 +300,7 @@ async fn build_main_window(handle: &AppHandle) -> anyhow::Result<()> {
 
 /// Enter a network: rebind the persistent main window to `app_id` over direct
 /// Tauri IPC — **no window recreate**. The plugin emits `holochain://rebound`; the
-/// injected env updates `INSTALLED_APP_ID` and the SPA reconnects to the app.
+/// SPA's listener updates `INSTALLED_APP_ID` and reconnects to the app.
 #[tauri::command]
 pub async fn open_network(app_handle: AppHandle, app_id: String) -> Result<(), String> {
     info!("open_network command invoked: app_id={}", app_id);
