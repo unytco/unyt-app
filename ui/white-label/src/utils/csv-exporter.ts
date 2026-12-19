@@ -16,7 +16,6 @@ import {
 import { TableType, getAllMyRoles } from "./general";
 import { addDecimalStrings, localDateStamp } from "./formatters";
 import { formatFeesOwed } from "./fees";
-import { isTauriContext } from "./conts";
 import { saveTextFile } from "./platform";
 import type { SaveOutcome } from "../types/runtime";
 
@@ -295,7 +294,6 @@ export class CSVExporter {
     return csvContent;
   }
 
-  /** A browser download reports no cancel or failure, so it always returns `saved`. */
   async downloadCSV(
     transactions: Transaction[],
     options: CSVExportOptions = {},
@@ -303,18 +301,7 @@ export class CSVExporter {
   ): Promise<SaveOutcome> {
     const csvContent = await this.convertToCSV(transactions, options, ledgerState);
     const fileName = options.filename || this.generateFilename();
-    if (isTauriContext()) return saveTextFile(fileName, csvContent);
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
-    link.setAttribute("download", fileName);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    return { outcome: "saved", file_name: fileName };
+    return saveTextFile(fileName, csvContent, "text/csv;charset=utf-8;");
   }
 
   private generateFilename(): string {

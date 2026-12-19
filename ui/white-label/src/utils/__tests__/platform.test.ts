@@ -195,16 +195,35 @@ describe("the system bars", () => {
   });
 });
 
-it("saves a text file through the app's save command", async () => {
-  const { saveTextFile } = await platform();
-  mockInvoke.mockResolvedValue({ outcome: "saved", file_name: "history.csv" });
+describe("saving a text file", () => {
+  it("asks where through the app's save command", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    const { saveTextFile } = await platform();
+    mockInvoke.mockResolvedValue({ outcome: "saved", file_name: "history.csv" });
 
-  await expect(saveTextFile("transaction-history.csv", "a,b\n")).resolves.toEqual({
-    outcome: "saved",
-    file_name: "history.csv",
+    await expect(saveTextFile("transaction-history.csv", "a,b\n", "text/csv")).resolves.toEqual({
+      outcome: "saved",
+      file_name: "history.csv",
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("save_text_file", {
+      fileName: "transaction-history.csv",
+      contents: "a,b\n",
+    });
   });
-  expect(mockInvoke).toHaveBeenCalledWith("save_text_file", {
-    fileName: "transaction-history.csv",
-    contents: "a,b\n",
+
+  it("downloads the file outside the app", async () => {
+    const { saveTextFile } = await platform();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      expect(this.download).toBe("lanes.json");
+    });
+
+    await expect(saveTextFile("lanes.json", "{}", "application/json")).resolves.toEqual({
+      outcome: "saved",
+      file_name: "lanes.json",
+    });
+    expect(click).toHaveBeenCalledOnce();
+    expect(mockInvoke).not.toHaveBeenCalled();
   });
 });

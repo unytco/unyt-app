@@ -1,6 +1,7 @@
 import { Channel, invoke, PluginListener } from "@tauri-apps/api/core";
 import type { SaveOutcome } from "../types/runtime";
 import { callFromPageStart } from "./page-start-ipc";
+import { isTauriContext } from "./conts";
 
 /** The app's launch-values plugin sets `__unytPlatform` before the page's scripts run. */
 export function isAndroid(): boolean {
@@ -92,7 +93,22 @@ if (isAndroid()) {
 }
 
 /** Asks where to save `contents`, offering `fileName` and its file type. A failure rejects with
- * the app's `{ kind, message }`, where `kind` is `write` when another folder can fix it. */
-export function saveTextFile(fileName: string, contents: string): Promise<SaveOutcome> {
-  return invoke<SaveOutcome>("save_text_file", { fileName, contents });
+ * the app's `{ kind, message }`, where `kind` is `write` when another folder can fix it. Outside
+ * the app it downloads the file as a `type` blob, and a browser reports no cancel or failure. */
+export async function saveTextFile(
+  fileName: string,
+  contents: string,
+  type: string
+): Promise<SaveOutcome> {
+  if (isTauriContext()) return invoke<SaveOutcome>("save_text_file", { fileName, contents });
+
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  return { outcome: "saved", file_name: fileName };
 }

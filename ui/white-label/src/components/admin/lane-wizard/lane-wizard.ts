@@ -10,6 +10,8 @@ import { laneDB, LaneDraft } from "../../../services/db/lane-db";
 import { sharedStyles } from "../../../styles/global-css";
 import { customStyles } from "../../../styles/custom-css";
 import "../../common/wizard-frame";
+import { renderSaveNotice } from "../../common/save-notice-alert";
+import { exportJson, type SaveNotice } from "../../../utils/save-notice";
 import type { WizardNavStep } from "../../common/wizard-step-nav";
 import "../../common/wizard-step-nav";
 import { localDateStamp, toUserError } from "../../../utils/formatters";
@@ -31,6 +33,7 @@ export class LaneWizard extends LitElement {
   @state() private creating: boolean = false;
   @state() private toastMessage: [string, string] | false = false;
   @property({ type: Object, attribute: false }) client!: AppClient;
+  @state() private _saveNotice: SaveNotice | null = null;
 
   private readonly steps = [
     { id: 1, label: getCopy("basic-details") },
@@ -175,20 +178,10 @@ export class LaneWizard extends LitElement {
     }
   }
 
-  downloadJson(): void {
+  async downloadJson(): Promise<void> {
     if (!this.draft) return;
-
-    const json = JSON.stringify(this.draft, null, 2);
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `lane-design-${localDateStamp()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    this._saveNotice = null;
+    this._saveNotice = await exportJson(`lane-design-${localDateStamp()}.json`, this.draft);
   }
 
   async createLane(): Promise<void> {
@@ -437,6 +430,7 @@ export class LaneWizard extends LitElement {
           .disabledByKey=${this._laneNavDisabled()}
           @step-select=${this._onWizardStepSelect}
         ></wizard-step-nav>
+        ${renderSaveNotice(this._saveNotice, () => (this._saveNotice = null))}
         ${this.renderContent()}
         <div slot="footer">
           <div class="button-group">

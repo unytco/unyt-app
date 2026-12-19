@@ -29,9 +29,9 @@ import { adjustSmartEllipsis, extractBadgeText } from "./shared/shared-render";
 import { SlInputElement } from "../../types/global";
 import { HeldContactsScope } from "../../services/db/held-contacts";
 import { agentSettingsDB } from "../../services/db/agent-settings-db";
-import { fillCopy, getCopy } from "../../copy/copy";
-import { toUserError } from "../../utils/formatters";
-import { commandErrorKind, type SaveOutcome } from "../../types/runtime";
+import { getCopy } from "../../copy/copy";
+import type { SaveOutcome } from "../../types/runtime";
+import { saveFailedNotice, savedNotice, type SaveNotice } from "../../utils/save-notice";
 import { registerForLocaleRefresh } from "../../copy/locale-refresh";
 import "../error-message";
 
@@ -376,24 +376,20 @@ export class HistoryView extends LiveLitElement {
     }
   }
 
-  /** A cancelled save shows no toast. */
   private _showExportOutcome(saved: SaveOutcome | null, nothingToExport: string): void {
-    if (saved === null) {
-      this._toastVariant = "error";
-      this._toastMessage = [nothingToExport, ""];
-    } else if (saved.outcome === "saved") {
-      this._toastVariant = "success";
-      this._toastMessage = [fillCopy("file-saved", { file: saved.file_name }), ""];
-    }
+    this._showNotice(
+      saved === null ? { variant: "error", message: [nothingToExport, ""] } : savedNotice(saved)
+    );
   }
 
-  /** A thrown Error comes from this side; anything else is the save command's own failure. */
   private _showExportFailure(err: unknown): void {
-    this._toastVariant = "error";
-    if (err instanceof Error) this._toastMessage = toUserError(err);
-    else if (commandErrorKind(err) === "write")
-      this._toastMessage = [getCopy("file-not-saved-choose-folder"), ""];
-    else this._toastMessage = [getCopy("file-not-saved"), ""];
+    this._showNotice(saveFailedNotice(err));
+  }
+
+  private _showNotice(notice: SaveNotice | null): void {
+    if (!notice) return;
+    this._toastVariant = notice.variant;
+    this._toastMessage = notice.message;
   }
 
   private getNote(tx: Transaction): string {

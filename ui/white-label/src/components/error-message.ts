@@ -6,9 +6,9 @@ import { sharedStyles } from "../styles/global-css";
 import { appFontSans } from "../styles/global-vars";
 import { getCopy } from "../copy/copy";
 
-const ERROR_TIMEOUT_MS = 30 * 1000; // 30 seconds
-const SUCCESS_TIMEOUT_MS = 10 * 1000; // 10 seconds
-const WARNING_TIMEOUT_MS = 15 * 1000; // 15 seconds
+export const ERROR_TIMEOUT_MS = 30 * 1000;
+export const SUCCESS_TIMEOUT_MS = 10 * 1000;
+const WARNING_TIMEOUT_MS = 15 * 1000;
 const PORTAL_ID = "unyt-error-message-portal";
 const PORTAL_SOURCE_ATTR = "data-unyt-error-source";
 let _instanceCounter = 0;
