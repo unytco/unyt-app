@@ -17,7 +17,6 @@ The Tauri shell (`src-tauri/`) wraps the white-label UI, a Holochain conductor, 
 | `tauri_plugin_single_instance` | Desktop | Prevents duplicate app instances (skipped when `AGENT_ID` env is set, allowing multi-instance dev) |
 | `tauri_plugin_updater` | Desktop | Installs a signed update when the user asks for it (`install_update`) |
 | `tauri_plugin_barcode_scanner` | Mobile | Camera-based barcode/QR scanning |
-| `tauri_plugin_safe_area_insets_css` | Mobile | Sends keyboard shown and hidden events. Its JS package, once imported, sets `--safe-area-inset-top` and `--safe-area-inset-bottom` to the status and navigation bar heights, from Android 11 |
 
 ---
 
@@ -38,7 +37,6 @@ Commands are Rust functions exposed to the frontend via `tauri::generate_handler
 | `ui_ready` | The webview rendered its first screen: shows the main window (built hidden) and closes the splash, once |
 | `open_logs_folder` | Reveals the app log directory in the system file manager |
 | `move_task_to_back` | Sends the app to the background, as Android does with a back press. The UI calls it for a press nothing on screen uses when no page is left to go back to. Android only. |
-| `fit_to_keyboard` | Ends the webview at the top of the keyboard, or at the bottom of the screen when the keyboard is down. The UI calls it on each keyboard event of the safe area plugin. Android only, and does nothing before Android 11. |
 
 ### Links
 
@@ -232,3 +230,7 @@ The frontend communicates with Rust through two mechanisms:
 | `runtime://conductor-disconnected` | Rust -> Frontend | Conductor connection lost |
 | `agent-key-export` | Rust -> Frontend | Menu triggered agent key export |
 | `unyt://deep-link` | Rust -> Frontend | A link reached the running app. No payload: the main window takes links with `take_open_links`, on start and on each event |
+
+### Android system bars and keyboard
+
+The app runs edge to edge on Android, so the page paints behind the status and navigation bars. `MainActivity` gives each webview a `UnytSystemBars` object, whose `insets()` returns the bar heights in CSS pixels as JSON, and fires `unyt-system-bars` on the page when they change. The UI sets `--system-bar-top` and `--system-bar-bottom` from them. While the keyboard is up, `MainActivity` ends the webview at the top of the keyboard and reports no navigation bar under the page. Both work from Android 7, the oldest version the app installs on.

@@ -80,8 +80,6 @@ pub fn run() {
         updater::install_update,
         #[cfg(target_os = "android")]
         android::move_task_to_back,
-        #[cfg(target_os = "android")]
-        android::fit_to_keyboard,
     ]);
     // Every restart, the updater's included, starts the new process with this `Env`'s arguments.
     builder = builder.manage(deep_link::without_link_args(tauri::Env::default()));
@@ -112,9 +110,7 @@ pub fn run() {
     // on the UI thread, which can be blocked on that store loading the first webview.
     #[cfg(mobile)]
     {
-        builder = builder
-            .plugin(tauri_plugin_barcode_scanner::init())
-            .plugin(tauri_plugin_safe_area_insets_css::init());
+        builder = builder.plugin(tauri_plugin_barcode_scanner::init());
     }
 
     #[cfg(desktop)]

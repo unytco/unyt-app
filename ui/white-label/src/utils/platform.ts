@@ -64,23 +64,31 @@ async function listenForBackPresses(): Promise<void> {
   sessionStorage.setItem(BACK_LISTENER_KEY, String(handler.id));
 }
 
-/** Importing the safe area plugin's package sets `--safe-area-inset-top` and
- * `--safe-area-inset-bottom`. Only Android imports it: outside Tauri the package polls for Tauri
- * forever, and desktop has no such plugin. */
-async function fitToSystemBarsAndKeyboard(): Promise<void> {
-  const safeArea = await import("@saurl/tauri-plugin-safe-area-insets-css-api");
-  const fit = () => invoke("fit_to_keyboard").catch(error => console.error("keyboard:", error));
-  await Promise.all([
-    callFromPageStart(() => safeArea.onKeyboardShown(fit), "the keyboard shown listener"),
-    callFromPageStart(() => safeArea.onKeyboardHidden(fit), "the keyboard hidden listener"),
-  ]);
+type SystemBars = { insets(): string };
+
+function followSystemBars(bars: SystemBars): void {
+  const fit = () => {
+    const { top, bottom } = JSON.parse(bars.insets()) as { top: number; bottom: number };
+    document.documentElement.style.setProperty("--system-bar-top", `${top}px`);
+    document.documentElement.style.setProperty("--system-bar-bottom", `${bottom}px`);
+  };
+  fit();
+  addEventListener("unyt-system-bars", fit);
 }
 
 if (isAndroid()) {
   listenForBackPresses().catch(error =>
     console.error("back button: Android keeps its own handling:", error)
   );
-  fitToSystemBarsAndKeyboard().catch(error => console.error("safe area plugin:", error));
+  const bars = (globalThis as { UnytSystemBars?: SystemBars }).UnytSystemBars;
+  if (!bars) console.error("system bars: MainActivity gives the page no UnytSystemBars");
+  else {
+    try {
+      followSystemBars(bars);
+    } catch (error) {
+      console.error("system bars:", error);
+    }
+  }
 }
 
 /** Asks where to save `contents`, offering `fileName` and its file type. A failure rejects with

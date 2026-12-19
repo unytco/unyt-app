@@ -37,8 +37,6 @@
     "allow-take-open-links",
     "allow-install-update",
     "allow-save-text-file",
-    "allow-move-task-to-back",
-    "allow-fit-to-keyboard",
     "core:default",
     "core:window:allow-set-title",
     "log:default",

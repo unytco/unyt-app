@@ -56,18 +56,32 @@ const MAIN_HOLOCHAIN_COMMANDS: &[&str] = &[
     "plugin:holochain|default_user_network_config",
 ];
 
-fn registered_commands() -> Vec<String> {
+struct Registered {
+    name: String,
+    android_only: bool,
+}
+
+fn registered_commands() -> Vec<Registered> {
     let (_, handlers) = include_str!("../src/lib.rs")
         .split_once("generate_handler![")
         .expect("run registers its commands");
     let (list, _) = handlers.split_once("])").expect("the list closes");
-    let commands: Vec<String> = list
+    let commands: Vec<Registered> = list
         .split(',')
-        .filter_map(|path| path.trim().rsplit("::").next())
-        .filter(|name| !name.is_empty())
-        .map(str::to_string)
+        .filter_map(|entry| {
+            let path = entry.trim();
+            let name = path.rsplit("::").next().filter(|name| !name.is_empty())?;
+            Some(Registered {
+                name: name.to_string(),
+                android_only: path.contains(r#"#[cfg(target_os = "android")]"#),
+            })
+        })
         .collect();
     assert!(!commands.is_empty(), "no commands read from lib.rs");
+    assert!(
+        commands.iter().any(|command| command.android_only),
+        "no Android command read from lib.rs"
+    );
     commands
 }
 
@@ -157,7 +171,7 @@ fn the_splash_reaches_only_its_boot_commands() {
     let registered = registered_commands();
     for cmd in registered
         .iter()
-        .map(String::as_str)
+        .map(|command| command.name.as_str())
         .chain(SPLASH_REFUSED_PLUGIN_COMMANDS.iter().copied())
     {
         assert_eq!(
@@ -171,15 +185,19 @@ fn the_splash_reaches_only_its_boot_commands() {
     }
 }
 
+/// Runs on a desktop, which grants no Android command.
 #[test]
-fn the_main_window_reaches_every_command() {
+fn the_main_window_reaches_every_command_its_platform_has() {
     let (_app, _splash, main) = app_windows();
-    let registered = registered_commands();
-    for cmd in registered
-        .iter()
-        .map(String::as_str)
-        .chain(MAIN_PLUGIN_COMMANDS.iter().copied())
-    {
+    for command in registered_commands() {
+        let cmd = command.name.as_str();
+        assert_eq!(
+            allowed(&main, cmd),
+            !command.android_only,
+            "main calling {cmd}"
+        );
+    }
+    for cmd in MAIN_PLUGIN_COMMANDS {
         assert!(allowed(&main, cmd), "main calling {cmd}");
     }
 }

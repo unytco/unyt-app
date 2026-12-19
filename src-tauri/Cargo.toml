@@ -55,9 +55,6 @@ tauri-plugin-dialog = "~2.6.0"
 tauri-plugin-fs = "~2.5.0"
 tauri-plugin-http = "2.3"
 tauri-plugin-shell = "2.3"
-# The fork, not the crates.io 0.2.0 release: on Android only the fork scrolls the webview
-# to the top when the keyboard opens and reports the keyboard's height as the bottom inset.
-tauri-plugin-safe-area-insets-css = { git = "https://github.com/guillemcordoba/tauri-plugin-safe-area-insets-css", rev = "5713112d9b7c92fff23809d748853507c436bc47" }
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-log = "~2.8.0"

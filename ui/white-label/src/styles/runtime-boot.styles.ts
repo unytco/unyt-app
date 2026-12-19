@@ -235,7 +235,7 @@ export const runtimeComponentStyles = css`
 
   .connection-footer-container {
     position: absolute;
-    bottom: 20px;
+    bottom: calc(20px + var(--app-safe-area-bottom));
     left: 50%;
     transform: translateX(-50%);
     z-index: 10001;

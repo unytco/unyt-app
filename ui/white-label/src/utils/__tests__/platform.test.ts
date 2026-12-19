@@ -26,13 +26,6 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-const mockOnKeyboardShown = vi.fn();
-const mockOnKeyboardHidden = vi.fn();
-vi.mock("@saurl/tauri-plugin-safe-area-insets-css-api", () => ({
-  onKeyboardShown: mockOnKeyboardShown,
-  onKeyboardHidden: mockOnKeyboardHidden,
-}));
-
 const LISTENER_KEY = "unyt-back-button-listener";
 
 /** A fresh module per test, since the one native listener lives for the page. */
@@ -57,6 +50,7 @@ beforeEach(() => {
 
 afterEach(() => {
   sessionStorage.clear();
+  document.documentElement.removeAttribute("style");
   backChannel = undefined;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -150,23 +144,54 @@ describe("an Android back press", () => {
   });
 });
 
-describe("the system bars and the keyboard", () => {
-  it("load the safe area plugin on Android, and fit the page to each keyboard event", async () => {
-    await platform("android");
-    await vi.waitFor(() => expect(mockOnKeyboardHidden).toHaveBeenCalledTimes(1));
+describe("the system bars", () => {
+  const barHeight = (edge: string) =>
+    document.documentElement.style.getPropertyValue(`--system-bar-${edge}`);
 
-    for (const keyboardEvent of [mockOnKeyboardShown, mockOnKeyboardHidden]) {
-      mockInvoke.mockClear();
-      keyboardEvent.mock.calls[0]![0]();
-      expect(mockInvoke).toHaveBeenCalledWith("fit_to_keyboard");
-    }
+  it("are kept clear of on Android at the heights MainActivity gives, as they change", async () => {
+    const bars = { top: 24, bottom: 48 };
+    vi.stubGlobal("UnytSystemBars", { insets: () => JSON.stringify(bars) });
+
+    await platform("android");
+    expect([barHeight("top"), barHeight("bottom")]).toEqual(["24px", "48px"]);
+
+    Object.assign(bars, { top: 31.5, bottom: 0 });
+    dispatchEvent(new Event("unyt-system-bars"));
+    expect([barHeight("top"), barHeight("bottom")]).toEqual(["31.5px", "0px"]);
+  });
+
+  it("are logged as missing when MainActivity gives no heights", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await platform("android");
+
+    expect(error).toHaveBeenCalledWith(
+      "system bars: MainActivity gives the page no UnytSystemBars"
+    );
+    expect(barHeight("top")).toBe("");
+  });
+
+  it("leave the page to load when MainActivity's heights cannot be read", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unreadable = new Error("Java exception");
+    vi.stubGlobal("UnytSystemBars", {
+      insets: () => {
+        throw unreadable;
+      },
+    });
+
+    await expect(platform("android")).resolves.toBeDefined();
+    expect(error).toHaveBeenCalledWith("system bars:", unreadable);
   });
 
   it("are left to the platform off Android", async () => {
+    const insets = vi.fn(() => '{"top":24,"bottom":48}');
+    vi.stubGlobal("UnytSystemBars", { insets });
+
     await platform("linux");
-    await vi.dynamicImportSettled();
-    expect(mockOnKeyboardShown).not.toHaveBeenCalled();
-    expect(mockOnKeyboardHidden).not.toHaveBeenCalled();
+
+    expect(insets).not.toHaveBeenCalled();
+    expect(barHeight("top")).toBe("");
   });
 });
 
