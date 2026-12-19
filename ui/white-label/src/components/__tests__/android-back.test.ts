@@ -17,6 +17,7 @@ import "../network/network-share-dialog";
 
 afterEach(() => {
   backHandlers.length = 0;
+  document.body.replaceChildren();
 });
 
 describe("Android back", () => {
@@ -29,14 +30,19 @@ describe("Android back", () => {
     expect(bar.mobileMenuOpen).toBe(false);
   });
 
-  it("asks a wizard frame to close, as Escape does", () => {
+  it("asks a wizard frame to close, as Escape on its dialog does", async () => {
     const frame: any = document.createElement("wizard-frame");
+    frame.overlay = "dialog";
+    document.body.append(frame);
+    await frame.updateComplete;
     const reasons: string[] = [];
     frame.addEventListener("request-close", (e: CustomEvent) => reasons.push(e.detail.reason));
-    frame._back.hostUpdated();
 
+    const escape = new Event("cancel", { cancelable: true });
+    frame.renderRoot.querySelector("dialog").dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
     expect(pressBack()).toBe(true);
-    expect(reasons).toEqual(["escape"]);
+    expect(reasons).toEqual(["escape", "escape"]);
   });
 
   it("closes the share dialog", () => {

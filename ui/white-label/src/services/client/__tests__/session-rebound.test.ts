@@ -207,11 +207,16 @@ describe("SessionManager live rebind (holochain://rebound)", () => {
     let manager: SessionManagerService | undefined;
     let rebound: ((event: { payload: unknown }) => void) | undefined;
 
-    function listenAfterFailing(failure: unknown) {
-      h.listen.mockRejectedValueOnce(failure).mockImplementation(async (event, handler) => {
+    function listenForRebounds() {
+      h.listen.mockImplementation(async (event, handler) => {
         if (event === "holochain://rebound") rebound = handler;
         return () => {};
       });
+    }
+
+    function listenAfterFailing(failure: unknown) {
+      listenForRebounds();
+      h.listen.mockRejectedValueOnce(failure);
     }
 
     async function tapNetwork(target: SessionManagerService) {
@@ -304,6 +309,43 @@ describe("SessionManager live rebind (holochain://rebound)", () => {
       expect(
         error.mock.calls.filter(([line]) => String(line).includes("network switches"))
       ).toHaveLength(2);
+      error.mockRestore();
+    });
+
+    it("enters only the newest rebound, as the plugin's own listener does", async () => {
+      listenForRebounds();
+      manager = new SessionManagerService();
+      await vi.waitFor(() => expect(rebound).toBeDefined());
+
+      for (const [seq, app_id] of [
+        [2, "app-B"],
+        [1, "app-A"],
+        [2, "app-A"],
+      ] as const) {
+        rebound!({ payload: { seq, app_id } });
+      }
+      await vi.waitFor(() => expect(h.pending).toHaveLength(1));
+      h.pending.shift()!();
+
+      await vi.waitFor(() => expect(manager!.lifecycle.get()).toBe("ready"));
+      expect(manager.currentAppId.get()).toBe("app-B");
+      expect((window as any).__HC_TAURI_HOLOCHAIN__.INSTALLED_APP_ID).toBe("app-B");
+      expect(h.initializeApp).toHaveBeenCalledTimes(1);
+    });
+
+    it("listens again once for two taps after the listen failed", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      listenAfterFailing(new Error("IPC unavailable"));
+      manager = new SessionManagerService();
+      await vi.waitFor(() => expect(h.listen).toHaveBeenCalledTimes(1));
+
+      const taps = [manager.switchTo("app-A"), manager.switchTo("app-A")];
+      await vi.waitFor(() => expect(h.pending).toHaveLength(1));
+      h.pending.shift()!();
+      await Promise.all(taps);
+
+      expect(h.listen).toHaveBeenCalledTimes(2);
+      expect(manager.currentAppId.get()).toBe("app-A");
       error.mockRestore();
     });
 
