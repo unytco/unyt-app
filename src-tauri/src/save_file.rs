@@ -37,8 +37,23 @@ pub fn local_path(target: &FilePath) -> Option<PathBuf> {
     target.clone().into_path().ok()
 }
 
-fn file_name(target: &FilePath) -> Option<String> {
-    local_path(target)?.file_name()?.to_str().map(str::to_owned)
+/// A content URI has no path to read the file's name from, so its document provider names it.
+fn saved_name(
+    target: &FilePath,
+    provider_name: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
+    match target {
+        FilePath::Url(url) if url.scheme() == "content" => provider_name(url.as_str()),
+        _ => local_path(target)?.file_name()?.to_str().map(str::to_owned),
+    }
+}
+
+#[cfg(target_os = "android")]
+use crate::android::display_name as provider_name;
+
+#[cfg(not(target_os = "android"))]
+fn provider_name(_: &str) -> Option<String> {
+    None
 }
 
 /// A content URI is written in place, so only a path gets the atomic write.
@@ -97,7 +112,7 @@ pub fn save_to(
     };
     write(&target, bytes)?;
     Ok(Some(
-        file_name(&target).unwrap_or_else(|| proposed_name.to_string()),
+        saved_name(&target, provider_name).unwrap_or_else(|| proposed_name.to_string()),
     ))
 }
 
@@ -132,14 +147,12 @@ mod tests {
     #[test]
     fn only_a_content_uri_is_written_through_plugin_fs() {
         assert_eq!(local_path(&content_uri()), None);
-        assert_eq!(file_name(&content_uri()), None);
 
         let path = FilePath::Path(PathBuf::from("/home/ana/backup.zip"));
         assert_eq!(
             local_path(&path),
             Some(PathBuf::from("/home/ana/backup.zip"))
         );
-        assert_eq!(file_name(&path).as_deref(), Some("backup.zip"));
         let file_url = FilePath::Url(tauri::Url::parse("file:///home/ana/backup.zip").unwrap());
         assert_eq!(
             local_path(&file_url),
@@ -173,7 +186,21 @@ mod tests {
     }
 
     #[test]
-    fn a_file_saved_to_a_content_uri_keeps_the_proposed_name() {
+    fn a_saved_file_is_named_as_the_user_named_it_in_the_picker() {
+        let path = FilePath::Path(PathBuf::from("/home/ana/my-lanes.json"));
+        assert_eq!(
+            saved_name(&path, |_| panic!("a path names itself")).as_deref(),
+            Some("my-lanes.json")
+        );
+        let named_by_provider = saved_name(&content_uri(), |uri| {
+            assert_eq!(uri, content_uri().to_string());
+            Some("my-lanes.json".to_string())
+        });
+        assert_eq!(named_by_provider.as_deref(), Some("my-lanes.json"));
+    }
+
+    #[test]
+    fn a_file_saved_to_a_content_uri_its_provider_does_not_name_keeps_the_proposed_name() {
         let outcome = save(
             || Some(content_uri()),
             |_, _| Ok(()),

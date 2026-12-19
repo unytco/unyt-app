@@ -12111,6 +12111,7 @@ dependencies = [
  "holochain_nonce",
  "hyper-tls",
  "image",
+ "jni 0.21.1",
  "json-patch",
  "lair_keystore",
  "log",

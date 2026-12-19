@@ -91,7 +91,7 @@ If the app restarts during a join that needs verification in the join dialog, th
 
 | Command | Purpose |
 |---------|---------|
-| `save_text_file` | Saves text where the user picks, offering a file name and its file type. On Android the user picks through the system file picker. |
+| `save_text_file` | Saves text where the user picks, offering a file name and its file type, and returns the name it saved the file under. On Android the user picks through the system file picker. |
 
 ### Updates
 
