@@ -48,7 +48,9 @@ class TauriBridgeService {
   private _initPromise: Promise<void> | null = null;
 
   constructor() {
-    this.init();
+    this.init().catch(e =>
+      console.error("TauriBridgeService: not every runtime event is heard:", e)
+    );
   }
 
   public init(): Promise<void> {
@@ -60,7 +62,17 @@ class TauriBridgeService {
     return this._initPromise;
   }
 
+  /** The status check runs even when a listener could not be added, since it alone reaches
+   * `backendReady` on a cold start. */
   private async _doInit() {
+    try {
+      await this._listen();
+    } finally {
+      this.checkInitialStatus();
+    }
+  }
+
+  private async _listen() {
     this._unlistenStatus = await listenFromPageStart<RuntimeStatus>(
       "runtime://status-update",
       event => {
@@ -74,7 +86,6 @@ class TauriBridgeService {
       this.handleBackendReady(event.payload);
     });
 
-    // Listen for conductor disconnection (terminal -- heartbeat gave up)
     this._unlistenDisconnected = await listenFromPageStart(
       "runtime://conductor-disconnected",
       () => {
@@ -89,7 +100,7 @@ class TauriBridgeService {
       }
     );
 
-    // Listen for heartbeat health updates (healthy / disconnected / recovered / crashed)
+    // Health is healthy, disconnected, recovered or crashed.
     this._unlistenHealth = await listenFromPageStart<string>(
       "runtime://conductor-health",
       event => {
@@ -105,7 +116,7 @@ class TauriBridgeService {
           // status-update carrying the RESTORED pre-disconnect status (Ready, or a
           // first-run NetworkSetupRequired), which the status-update listener above
           // applies. Forcing READY here would bump a first-run user onto the empty
-          // dashboard: the B78-via-heartbeat regression.
+          // dashboard.
           this.state.set({
             ...this.state.get(),
             backendReady: true,
@@ -114,7 +125,7 @@ class TauriBridgeService {
       }
     );
 
-    // Listen for force-go-home (emitted when an active app is disabled/uninstalled)
+    // Rust emits this when a network is uninstalled.
     this._unlistenForceGoHome = await listenFromPageStart<string>(
       "runtime://force-go-home",
       event => {
@@ -122,8 +133,6 @@ class TauriBridgeService {
         sessionManager.goHome();
       }
     );
-
-    this.checkInitialStatus();
   }
 
   /**

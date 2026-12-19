@@ -1,5 +1,4 @@
-import { onBackButtonPress } from "@tauri-apps/api/app";
-import { invoke, PluginListener } from "@tauri-apps/api/core";
+import { Channel, invoke, PluginListener } from "@tauri-apps/api/core";
 import type { SaveOutcome } from "../types/runtime";
 import { callFromPageStart } from "./page-start-ipc";
 
@@ -55,11 +54,14 @@ async function listenForBackPresses(): Promise<void> {
       .unregister()
       .catch(error => console.error("back button:", error));
   }
-  const listener = await callFromPageStart(
-    () => onBackButtonPress(handleBackPress),
+  // Not `onBackButtonPress`: its addPluginListener answers any failure by calling
+  // `registerListener`, which core:app does not allow, and that hides the refusal to retry.
+  const handler = new Channel(handleBackPress);
+  await callFromPageStart(
+    () => invoke("plugin:app|register_listener", { event: "back-button", handler }),
     "the back button listener"
   );
-  sessionStorage.setItem(BACK_LISTENER_KEY, String(listener.channelId));
+  sessionStorage.setItem(BACK_LISTENER_KEY, String(handler.id));
 }
 
 /** Importing the safe area plugin's package sets `--safe-area-inset-top` and
@@ -69,8 +71,8 @@ async function fitToSystemBarsAndKeyboard(): Promise<void> {
   const safeArea = await import("@saurl/tauri-plugin-safe-area-insets-css-api");
   const fit = () => invoke("fit_to_keyboard").catch(error => console.error("keyboard:", error));
   await Promise.all([
-    callFromPageStart(() => safeArea.onKeyboardShown(fit), "the keyboard listener"),
-    callFromPageStart(() => safeArea.onKeyboardHidden(fit), "the keyboard listener"),
+    callFromPageStart(() => safeArea.onKeyboardShown(fit), "the keyboard shown listener"),
+    callFromPageStart(() => safeArea.onKeyboardHidden(fit), "the keyboard hidden listener"),
   ]);
 }
 

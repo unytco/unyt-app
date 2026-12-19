@@ -1,11 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { OnBackButtonPressPayload } from "@tauri-apps/api/app";
 
+type Press = (press: OnBackButtonPressPayload) => void;
+
 const mockInvoke = vi.fn();
-const mockOnBackButtonPress = vi.fn();
 const mockUnregister = vi.fn();
+let backChannel: { onmessage: Press } | undefined;
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: mockInvoke,
+  Channel: class {
+    readonly id = 42;
+    constructor(readonly onmessage: Press) {
+      backChannel = this;
+    }
+  },
   PluginListener: class {
     constructor(
       readonly plugin: string,
@@ -17,7 +25,6 @@ vi.mock("@tauri-apps/api/core", () => ({
     }
   },
 }));
-vi.mock("@tauri-apps/api/app", () => ({ onBackButtonPress: mockOnBackButtonPress }));
 
 const mockOnKeyboardShown = vi.fn();
 const mockOnKeyboardHidden = vi.fn();
@@ -25,8 +32,6 @@ vi.mock("@saurl/tauri-plugin-safe-area-insets-css-api", () => ({
   onKeyboardShown: mockOnKeyboardShown,
   onKeyboardHidden: mockOnKeyboardHidden,
 }));
-
-type Press = (press: OnBackButtonPressPayload) => void;
 
 const LISTENER_KEY = "unyt-back-button-listener";
 
@@ -38,18 +43,21 @@ async function platform(name?: string) {
 
 /** On Android, Tauri reports the splash screen's history, which never has a page to go back to. */
 function pressBack(): void {
-  const listener = mockOnBackButtonPress.mock.calls[0]?.[0] as Press;
-  listener({ canGoBack: false });
+  backChannel!.onmessage({ canGoBack: false });
+}
+
+function backListenerRegistrations() {
+  return mockInvoke.mock.calls.filter(([command]) => command === "plugin:app|register_listener");
 }
 
 beforeEach(() => {
   mockInvoke.mockResolvedValue(undefined);
   mockUnregister.mockResolvedValue(undefined);
-  mockOnBackButtonPress.mockResolvedValue({ channelId: 42 });
 });
 
 afterEach(() => {
   sessionStorage.clear();
+  backChannel = undefined;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.resetModules();
@@ -76,12 +84,15 @@ describe("an Android back press", () => {
     });
     onBackPress(dialog);
 
+    await vi.waitFor(() => expect(backChannel).toBeDefined());
     pressBack();
 
-    expect(mockOnBackButtonPress).toHaveBeenCalledTimes(1);
+    expect(backListenerRegistrations()).toEqual([
+      ["plugin:app|register_listener", { event: "back-button", handler: backChannel }],
+    ]);
     expect(dialog).toHaveBeenCalledTimes(1);
     expect(page).toHaveBeenCalledTimes(1);
-    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(mockInvoke).not.toHaveBeenCalledWith("move_task_to_back");
   });
 
   it("no handler uses goes back one page while the page has one, else sends the app to the background", async () => {
@@ -94,10 +105,11 @@ describe("an Android back press", () => {
     unsubscribe();
     unsubscribe();
 
+    await vi.waitFor(() => expect(backChannel).toBeDefined());
     pressBack();
     expect(page).toHaveBeenCalledTimes(1);
     expect(back).toHaveBeenCalledTimes(1);
-    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(mockInvoke).not.toHaveBeenCalledWith("move_task_to_back");
 
     vi.stubGlobal("navigation", { canGoBack: false });
     pressBack();
@@ -117,13 +129,24 @@ describe("an Android back press", () => {
       channelId: 7,
     });
     expect(mockUnregister.mock.invocationCallOrder[0]).toBeLessThan(
-      mockOnBackButtonPress.mock.invocationCallOrder[0]!
+      mockInvoke.mock.invocationCallOrder[0]!
     );
+  });
+
+  it("is listened for again when Tauri refused it before the page started", async () => {
+    mockInvoke.mockRejectedValueOnce(
+      'app.register_listener not allowed on window "main", webview "main", URL: about:blank'
+    );
+
+    await platform("android");
+
+    await vi.waitFor(() => expect(sessionStorage.getItem(LISTENER_KEY)).toBe("42"));
+    expect(backListenerRegistrations()).toHaveLength(2);
   });
 
   it("is not listened for off Android", async () => {
     await platform("linux");
-    expect(mockOnBackButtonPress).not.toHaveBeenCalled();
+    expect(backListenerRegistrations()).toHaveLength(0);
   });
 });
 

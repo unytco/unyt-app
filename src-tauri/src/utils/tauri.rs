@@ -209,10 +209,8 @@ fn begin_handover(handle: AppHandle) {
     });
 }
 
-/// Open the persistent main window once, app-less (unbound = dashboard). The
-/// plugin injects `__HC_TAURI_HOLOCHAIN__` (with an empty `INSTALLED_APP_ID`), so
-/// the window can later be bound to a network via `rebind_window` without being
-/// recreated. Idempotent.
+/// Open the persistent main window once, unbound (the dashboard). `open_network`
+/// and `open_dashboard` later rebind it in place.
 async fn ensure_main_window(handle: &AppHandle) -> anyhow::Result<()> {
     if MAIN_BUILT.load(Ordering::SeqCst) {
         return Ok(());

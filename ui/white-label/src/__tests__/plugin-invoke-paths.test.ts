@@ -74,8 +74,16 @@ function allowedOn(platform: string, window = WINDOW): Set<string> {
   );
 }
 
+/** Tauri reads `plugin:app` as its own `core:app` plugin. */
+function pluginKey(name: string): string {
+  return manifests[name] || !manifests[`core:${name}`] ? name : `core:${name}`;
+}
+
 const invokes = productionSources.flatMap(([path, source]) =>
-  [...source.matchAll(/plugin:([\w-]+)\|(\w+)/g)].map(m => ({ call: `${m[1]}|${m[2]}`, path }))
+  [...source.matchAll(/plugin:([\w-]+)\|(\w+)/g)].map(m => ({
+    call: `${pluginKey(m[1]!)}|${m[2]}`,
+    path,
+  }))
 );
 
 describe("an invoke path names a command the capabilities allow", () => {

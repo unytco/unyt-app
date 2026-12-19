@@ -1,8 +1,9 @@
 import { listen, type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
 
-// Tauri checks a call against the URL the webview reports, and on Android wry reports
-// "about:blank" until `onPageStarted` runs, so a call made before then is refused although the
-// page may make it. A release build words every ACL refusal the same way, without the URL.
+// Tauri 2.11 checks a call against the URL the webview reports, and on Android wry 0.55 reports
+// "about:blank" until `onPageStarted` runs, so a call made before then is refused although a
+// capability allows it. A release build words every ACL refusal the same way, without the URL,
+// so there every refusal is retried, a real one included.
 const REFUSED_AT_PAGE_START = [
   / not allowed on window "[^"]*", webview "[^"]*", URL: about:blank/,
   /^Command \S+ not allowed by ACL$/,
@@ -14,8 +15,8 @@ function refusedAtPageStart(error: unknown): boolean {
   return typeof error === "string" && REFUSED_AT_PAGE_START.some(refusal => refusal.test(error));
 }
 
-/** Makes an IPC call the page makes while it starts: a refusal from Tauri before it knows the
- * page's URL is retried, and any other failure rejects at once. */
+/** For an IPC call made while the page starts: retries a refusal worded as Tauri words one made
+ * before it knows the page's URL, and rejects at once on any other failure. */
 export async function callFromPageStart<T>(call: () => Promise<T>, what: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {

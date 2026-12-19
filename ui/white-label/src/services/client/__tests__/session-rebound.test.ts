@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 /**
- * Real-class regression tests for live window rebinds (`holochain-rebound`).
+ * Real-class regression tests for live window rebinds (`holochain://rebound`).
  *
  * Background: the plugin can emit several rebound events in quick succession (a
  * user clicking network A then B). `handleRebound` is dispatched fire-and-forget
@@ -40,7 +40,7 @@ import { SessionManagerService } from "../session-manager";
 /** Yield to a macrotask so the queued reconnect microtasks flush. */
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
-describe("SessionManager live rebind (holochain-rebound)", () => {
+describe("SessionManager live rebind (holochain://rebound)", () => {
   let sm: SessionManagerService;
 
   beforeEach(() => {
@@ -203,13 +203,36 @@ describe("SessionManager live rebind (holochain-rebound)", () => {
     expect(h.invoke).toHaveBeenCalledWith("open_network", { appId: "app-X" });
   });
 
-  describe("the rebound listener Tauri refused at page start", () => {
+  describe("the app's own rebound listener", () => {
     let manager: SessionManagerService | undefined;
+    let rebound: ((event: { payload: unknown }) => void) | undefined;
+
+    function listenAfterFailing(failure: unknown) {
+      h.listen.mockRejectedValueOnce(failure).mockImplementation(async (event, handler) => {
+        if (event === "holochain://rebound") rebound = handler;
+        return () => {};
+      });
+    }
+
+    async function tapNetwork(target: SessionManagerService) {
+      const entering = target.switchTo("app-A");
+      await vi.waitFor(() => expect(h.pending).toHaveLength(1));
+      h.pending.shift()!();
+      await entering;
+      await vi.waitFor(() => expect(target.lifecycle.get()).toBe("ready"));
+      expect((window as any).__HC_TAURI_HOLOCHAIN__.INSTALLED_APP_ID).toBe("app-A");
+      expect(target.currentAppId.get()).toBe("app-A");
+      expect(target.mode.get()).toBe("app");
+    }
 
     beforeEach(() => {
       (window as any).__TAURI_INTERNALS__ = {};
       (window as any).__HC_TAURI_HOLOCHAIN__ = { INSTALLED_APP_ID: "" };
+      rebound = undefined;
       h.listen.mockReset();
+      h.invoke.mockImplementation(async (command: unknown) => {
+        if (command === "open_network") rebound?.({ payload: { seq: 1, app_id: "app-A" } });
+      });
     });
 
     afterEach(() => {
@@ -226,59 +249,68 @@ describe("SessionManager live rebind (holochain-rebound)", () => {
         'event.listen not allowed on window "main", webview "main", URL: about:blank\n\nallowed on: [windows: "main", URL: local]',
       ],
       ["a release build", "Command plugin:event|listen not allowed by ACL"],
-    ])("is listened for again, and tapping a network enters it, in %s", async (_build, refusal) => {
-      let rebound: ((event: { payload: unknown }) => void) | undefined;
-      h.listen.mockRejectedValueOnce(refusal).mockImplementation(async (event, handler) => {
-        if (event === "holochain://rebound") rebound = handler;
-        return () => {};
-      });
-      h.invoke.mockImplementation(async (command: unknown) => {
-        if (command === "open_network") rebound?.({ payload: { seq: 1, app_id: "app-A" } });
-      });
+    ])(
+      "is listened for again when Tauri refused it at page start, in %s",
+      async (_build, refusal) => {
+        listenAfterFailing(refusal);
+        const info = vi.spyOn(console, "info");
 
-      const info = vi.spyOn(console, "info");
-      manager = new SessionManagerService();
-      await vi.waitFor(() => expect(rebound).toBeDefined());
-      const entering = manager.switchTo("app-A");
-      await vi.waitFor(() => expect(h.pending).toHaveLength(1));
-      h.pending.shift()!();
-      await entering;
-      await tick();
+        manager = new SessionManagerService();
+        await vi.waitFor(() => expect(rebound).toBeDefined());
+        expect(info).toHaveBeenCalledWith(
+          "Tauri allowed to listen for holochain://rebound on attempt 2"
+        );
+        info.mockRestore();
 
-      expect(h.listen).toHaveBeenCalledTimes(2);
-      expect(info).toHaveBeenCalledWith(
-        "Tauri allowed to listen for holochain://rebound on attempt 2"
-      );
-      info.mockRestore();
-      expect((window as any).__HC_TAURI_HOLOCHAIN__.INSTALLED_APP_ID).toBe("app-A");
-      expect(manager.currentAppId.get()).toBe("app-A");
-      expect(manager.mode.get()).toBe("app");
-      expect(manager.lifecycle.get()).toBe("ready");
-    });
+        await tapNetwork(manager);
+        expect(h.listen).toHaveBeenCalledTimes(2);
+      }
+    );
 
     it.each([
-      ["another error", () => Promise.reject(new Error("IPC unavailable")), 1],
+      ["another error", new Error("IPC unavailable")],
       [
-        "a refusal that never ends",
-        () => Promise.reject("Command plugin:event|listen not allowed by ACL"),
-        8,
+        "a refusal once the page started",
+        'event.listen not allowed on window "main", webview "main", URL: local',
       ],
-    ])("leaves the window where it is after %s", async (_case, listen, attempts) => {
+    ])("is not retried after %s, and a tap listens again", async (_case, failure) => {
       vi.useFakeTimers();
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
-      h.listen.mockImplementation(listen);
+      listenAfterFailing(failure);
 
       manager = new SessionManagerService();
       await vi.advanceTimersByTimeAsync(10_000);
-      await manager.switchTo("app-A");
+      expect(h.listen).toHaveBeenCalledTimes(1);
 
-      expect(h.listen).toHaveBeenCalledTimes(attempts);
+      await tapNetwork(manager);
+      expect(h.listen).toHaveBeenCalledTimes(2);
+      error.mockRestore();
+    });
+
+    it("leaves the window where it is while Tauri keeps refusing, saying so each time", async () => {
+      vi.useFakeTimers();
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      h.listen.mockRejectedValue("Command plugin:event|listen not allowed by ACL");
+
+      manager = new SessionManagerService();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const tap = manager.switchTo("app-A");
+      await vi.advanceTimersByTimeAsync(10_000);
+      await tap;
+
+      expect(h.listen).toHaveBeenCalledTimes(16);
       expect(h.invoke).not.toHaveBeenCalledWith("open_network", { appId: "app-A" });
       expect(manager.mode.get()).toBe("home");
       expect(
         error.mock.calls.filter(([line]) => String(line).includes("network switches"))
-      ).toHaveLength(1);
+      ).toHaveLength(2);
       error.mockRestore();
+    });
+
+    it("is not listened for in a window without the plugin's env, such as the splash", () => {
+      delete (window as any).__HC_TAURI_HOLOCHAIN__;
+      manager = new SessionManagerService();
+      expect(h.listen).not.toHaveBeenCalled();
     });
   });
 });
