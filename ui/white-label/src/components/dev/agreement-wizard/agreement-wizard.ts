@@ -423,14 +423,11 @@ export class AgreementWizard extends LitElement {
         display: contents;
       }
 
-      /* Slotted header row: title on the left, action buttons on the right.
-         The wizard-frame's wizard-header already sets flex + space-between, but
-         since slot content is treated as a single flex item, we have to make
-         this wrapper itself flex with space-between to actually separate the
-         title from the action cluster. */
+      /* wizard-header lays out the slotted row as one flex item, so the row spaces its own children. */
       .header-row {
         display: flex;
         flex: 1;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: var(--sl-spacing-small);
@@ -446,9 +443,9 @@ export class AgreementWizard extends LitElement {
 
       .header-row .actions {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--sl-spacing-small);
-        flex-shrink: 0;
       }
 
       .loading-container {
