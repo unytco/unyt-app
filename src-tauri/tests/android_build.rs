@@ -11,10 +11,12 @@ struct Build {
     succeeded: bool,
     manifests: Option<String>,
     copies_left: Vec<String>,
+    yarn_args: String,
 }
 
 /// Runs the repo's `make <target>` in a copy that holds `manifests`, with a `yarn` whose Android
-/// build rewrites them, then runs `after_build` and exits with `build_status`.
+/// build records its arguments, rewrites the manifests, runs `after_build` and exits with
+/// `build_status`.
 fn android_build(
     target: &str,
     manifests: Option<&str>,
@@ -41,7 +43,7 @@ fn android_build(
     fs::write(
         at("bin/yarn"),
         format!(
-            "#!/bin/sh\ncase \"$*\" in *android*) echo '{{\"android\":true}}' > {MANIFESTS}; {after_build}; exit {build_status};; esac\n"
+            "#!/bin/sh\ncase \"$*\" in *android*) echo \"$*\" > yarn-args; echo '{{\"android\":true}}' > {MANIFESTS}; {after_build}; exit {build_status};; esac\n"
         ),
     )
     .unwrap();
@@ -65,6 +67,7 @@ fn android_build(
         succeeded: built.status.success(),
         manifests: fs::read_to_string(at(MANIFESTS)).ok(),
         copies_left,
+        yarn_args: fs::read_to_string(at("yarn-args")).unwrap_or_default(),
     }
 }
 
@@ -80,6 +83,13 @@ fn an_android_build_puts_back_the_acl_manifests_it_found_however_it_ends() {
                 "{target} exiting {status}"
             );
             assert!(build.copies_left.is_empty(), "{target} exiting {status}");
+            let args: Vec<&str> = build.yarn_args.split_whitespace().collect();
+            assert_eq!(args[..3], ["tauri", "android", "build"], "{target}");
+            assert_eq!(
+                args.contains(&"--debug"),
+                target == "build-android",
+                "{target}: {args:?}"
+            );
         }
         let build = android_build(target, None, 0, ":");
         assert_eq!(
