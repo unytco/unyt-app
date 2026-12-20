@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { OnBackButtonPressPayload } from "@tauri-apps/api/app";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 type Press = (press: OnBackButtonPressPayload) => void;
 
@@ -158,6 +160,18 @@ describe("the system bars", () => {
     Object.assign(bars, { top: 31.5, bottom: 0 });
     dispatchEvent(new Event("unyt-system-bars"));
     expect([barHeight("top"), barHeight("bottom")]).toEqual(["31.5px", "0px"]);
+  });
+
+  it("are set on the properties safe-area.css reads", async () => {
+    vi.stubGlobal("UnytSystemBars", { insets: () => '{"top":24,"bottom":48}' });
+
+    await platform("android");
+
+    const style = document.documentElement.style;
+    const set = Array.from({ length: style.length }, (_, i) => style.item(i));
+    const css = readFileSync(join(__dirname, "../../styles/safe-area.css"), "utf8");
+    const read = [...css.matchAll(/var\((--system-bar-[\w-]+)/g)].map(match => match[1]);
+    expect(set.filter(name => name.startsWith("--system-bar-")).sort()).toEqual(read.sort());
   });
 
   it("are logged as missing when MainActivity gives no heights", async () => {
