@@ -21,6 +21,7 @@ class SystemBars {
   fun insets(): String = heights.let { """{"top":${it.top},"bottom":${it.bottom}}""" }
 
   fun follow(activity: Activity) {
+    activity.findViewById<View>(android.R.id.content).setBackgroundResource(R.color.page_background)
     ViewCompat.setOnApplyWindowInsetsListener(activity.window.decorView) { decor, insets ->
       fit(decor.findViewById(android.R.id.content), insets)
       ViewCompat.onApplyWindowInsets(decor, insets)
@@ -38,7 +39,7 @@ class SystemBars {
       WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
     )
     val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-    content.setPadding(0, 0, 0, keyboard)
+    content.setPadding(bars.left, 0, bars.right, keyboard)
     // The WebView scrolls the page up to show the field while the keyboard covers it, and keeps
     // that offset once the page ends above the keyboard.
     if (keyboard > 0) webView?.scrollTo(0, 0)
