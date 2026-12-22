@@ -73,7 +73,7 @@ jobs:
           df -h / | tail -1
 
       - name: Install nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           install_url: https://releases.nixos.org/nix/nix-2.23.2/install
 
@@ -127,7 +127,7 @@ jobs:
 
       # Made with the job token, so its tag starts no workflow run.
       - name: Create the release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           # Unset, the tag is cut on the default branch's head, which can be past the commit whose
           # artifacts were just built.
