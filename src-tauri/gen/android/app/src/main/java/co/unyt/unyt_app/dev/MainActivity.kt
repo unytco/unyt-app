@@ -6,6 +6,7 @@ import androidx.activity.enableEdgeToEdge
 
 class MainActivity : TauriActivity() {
   private val systemBars = SystemBars()
+  private val webViewUpdate = WebViewUpdate(this)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -15,5 +16,6 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     systemBars.tell(webView)
+    webViewUpdate.tell(webView)
   }
 }

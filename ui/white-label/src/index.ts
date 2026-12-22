@@ -1,3 +1,4 @@
+import "./bundle-ran";
 import "./utils/console-to-log";
 import { lineageKey, STARTED_KEY, CLOSED_KEY } from "./services/migration-lock-keys";
 
