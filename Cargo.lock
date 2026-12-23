@@ -12105,10 +12105,12 @@ dependencies = [
  "chrono",
  "env_logger",
  "futures",
+ "hex",
  "holochain",
  "holochain_client",
  "holochain_keystore",
  "holochain_nonce",
+ "holochain_serialized_bytes",
  "hyper-tls",
  "image",
  "jni 0.21.1",
@@ -12120,7 +12122,6 @@ dependencies = [
  "opener",
  "os_info",
  "percent-encoding",
- "rave_engine",
  "secrecy",
  "semver",
  "serde",
@@ -12151,6 +12152,7 @@ dependencies = [
  "uuid 1.21.0",
  "yaml_serde",
  "zeroize",
+ "zfuel",
 ]
 
 [[package]]

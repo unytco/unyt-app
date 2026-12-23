@@ -31,12 +31,11 @@ tauri = { version = "2.11", features = [] }
 holochain = { workspace = true }
 holochain_client = { version = "=0.9.1" }
 holochain_nonce = { workspace = true }
+# The `SerializedBytes` derive names this crate.
+holochain_serialized_bytes = "0.0.57"
 futures = { workspace = true }
-# Migration package type (`MigrationInitRequest`) + its `SerializedBytes` encode,
-# carried as the alliance role's `init_properties` on a migrating (restore)
-# install. Same in-workspace crate the DNA + sweettest use, so the encode matches
-# the DNA's `init` decode. Pure serialization here — no hdk host call at runtime.
-rave_engine = { workspace = true }
+# The amount inside the zome types of src/zome_types, so the version the DNA uses.
+zfuel = "0.9.1"
 # The runtime-tauri input in flake.nix names the revision whose Rust toolchain built
 # dnas/alliance/build-hashes, so it can differ from this one.
 tauri-plugin-holochain = "0.2.0"
@@ -121,5 +120,6 @@ semver = { workspace = true }
 tauri = { version = "2.11", features = ["test"] }
 # Tests build keystores with the runtime's own lair spawn and hc-auth key mint.
 holochain_keystore = "=0.7.1"
+hex = "0.4"
 json-patch = "3"
 tokio = { version = "1", features = ["full", "test-util"] }

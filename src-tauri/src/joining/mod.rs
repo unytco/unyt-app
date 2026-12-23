@@ -3,13 +3,13 @@ use crate::command_error::CommandError;
 use crate::consts::APP_ID_PREFIX;
 use crate::runtime::status::{EnvRuntimeStatus, EnvStatusManager, StatusSink};
 use crate::utils::holochain::{happ_bundle, HAPP_BYTES};
+use crate::zome_types::MigrationInitRequest;
 use chrono::{DateTime, TimeDelta, Utc};
 use holochain::conductor::api::{AppInfo, CellInfo, ProvisionedCell};
 use holochain::prelude::{
     AgentPubKey, AppBundleSource, AppManifest, AppStatus, DnaModifiersOpt, InitProperties,
     InstallAppPayload, RoleSettings, RoleSettingsMap, SerializedBytes, UnsafeBytes, YamlProperties,
 };
-use rave_engine::types::entries::migration::v0_2::MigrationInitRequest;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::future::Future;

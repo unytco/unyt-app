@@ -18,6 +18,7 @@ mod single_instance;
 mod updater;
 mod utils;
 mod vouchers;
+mod zome_types;
 
 mod consts {
     include!(concat!(env!("OUT_DIR"), "/consts.rs"));

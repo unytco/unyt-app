@@ -28,6 +28,8 @@ mod join_fresh;
 #[allow(dead_code)]
 #[path = "../../../src-tauri/src/account_check/verdict.rs"]
 mod verdict;
+// The app's copies of these types encode as the DNA's own, as src-tauri/src/zome_types/wire.rs tests.
+use rave_engine::types::ext_types as zome_types;
 
 use calls::{network_verdict, FirstSeqs, ZomeCaller};
 use join_fresh::{settle, JoinFresh, Probe};

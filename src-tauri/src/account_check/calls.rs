@@ -4,10 +4,10 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use holochain::prelude::*;
-use rave_engine::types::ext_types::{AgentSlice, ChainStanding, GetAgentSummaryInput};
 use serde::de::DeserializeOwned;
 
 use super::verdict::{from_network, held_here, verdict, HeadRead, Verdict};
+use super::zome_types::{AgentSlice, ChainStanding, GetAgentSummaryInput};
 
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 const ZOME: &str = "transactor";
