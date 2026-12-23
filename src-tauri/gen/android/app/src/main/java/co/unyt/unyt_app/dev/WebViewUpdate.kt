@@ -7,17 +7,25 @@ import android.net.Uri
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.webkit.WebViewCompat
 
 class WebViewUpdate(private val activity: Activity) {
+  private val provider by lazy { WebViewCompat.getCurrentWebViewPackage(activity) }
+
+  @JavascriptInterface
+  fun label(): String =
+    provider?.applicationInfo?.loadLabel(activity.packageManager)?.toString() ?: "Android System WebView"
+
   @JavascriptInterface
   fun open() {
+    val id = provider?.packageName ?: "com.google.android.webview"
     activity.runOnUiThread {
       // Other app stores answer market:// links too.
-      val inPlay = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$WEBVIEW"))
+      val inPlay = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id"))
         .setPackage("com.android.vending")
       val onWeb = Intent(
         Intent.ACTION_VIEW,
-        Uri.parse("https://play.google.com/store/apps/details?id=$WEBVIEW")
+        Uri.parse("https://play.google.com/store/apps/details?id=$id")
       )
       val opened = listOf(inPlay, onWeb).any { intent ->
         try {
@@ -27,15 +35,11 @@ class WebViewUpdate(private val activity: Activity) {
           false
         }
       }
-      if (!opened) Log.w("WebViewUpdate", "no Google Play and no browser to open $WEBVIEW in")
+      if (!opened) Log.w("WebViewUpdate", "no Google Play and no browser to open $id in")
     }
   }
 
   fun tell(webView: WebView) {
     webView.addJavascriptInterface(this, "UnytWebViewUpdate")
-  }
-
-  private companion object {
-    const val WEBVIEW = "com.google.android.webview"
   }
 }

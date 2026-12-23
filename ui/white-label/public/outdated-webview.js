@@ -4,8 +4,25 @@
   if (!update) return;
 
   document.addEventListener("DOMContentLoaded", function () {
-    if (!window.__unytBundleRan) show();
+    if (!window.__unytBundleRan || !hasWhatTheBundleUses(window)) show();
   });
+
+  // What the built bundle calls or styles with that a WebView able to parse it can still lack.
+  function hasWhatTheBundleUses(w) {
+    return (
+      typeof w.structuredClone === "function" &&
+      typeof w.AbortSignal.timeout === "function" &&
+      typeof w.String.prototype.replaceAll === "function" &&
+      typeof w.Element.prototype.getAnimations === "function" &&
+      typeof w.Element.prototype.replaceChildren === "function" &&
+      "finished" in w.Animation.prototype &&
+      w.CSS.supports("selector(:has(*))") &&
+      w.CSS.supports("(container-type: inline-size)") &&
+      w.CSS.supports("(translate: 0)") &&
+      w.CSS.supports("(rotate: 0deg)") &&
+      w.CSS.supports("(scale: 1)")
+    );
+  }
 
   function show() {
     var style = document.createElement("style");
@@ -26,7 +43,9 @@
     page.setAttribute("data-testid", "unyt-outdated-webview");
     var message = document.createElement("p");
     message.textContent =
-      "This phone's Android System WebView is too old. Update it from Google Play, then open Unyt again.";
+      "This phone's " +
+      update.label() +
+      " is too old. Update it from Google Play, then open Unyt again.";
     var button = document.createElement("button");
     button.type = "button";
     button.setAttribute("data-testid", "unyt-outdated-webview-update");
