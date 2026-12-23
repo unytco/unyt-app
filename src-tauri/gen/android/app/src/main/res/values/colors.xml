@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- The UI's gray-7, shown beside the WebView where it clears a side navigation bar or cutout. -->
+    <color name="page_background">#FF4F4F5E</color>
 </resources>

@@ -3,7 +3,8 @@ import { render } from "lit";
 
 /**
  * A claim coupon in the action list offers its details and Claim, on the desktop row and on the
- * mobile card, and an expired one an Expired tag in their place. Both render on their own, as the
+ * mobile card, and an expired one an Expired tag in their place. Any other item's mobile card
+ * offers Review. Both render on their own, as the
  * header does in transactions-view.test.ts: the whole view cannot mount in this tree. The claim
  * itself is mocked, so nothing opens; what is pinned is that the row and Interaction Details make
  * the same claim, and that a claim settles nothing.
@@ -213,5 +214,31 @@ describe.each([
     expect(view._showTransactionDialog).toBe(true);
     expect(view._currentInteraction).toBe(tx);
     expect(claimCouponMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the action list's mobile card for any other item", () => {
+  const review = (card: Element) => card.querySelectorAll('[data-testid="unyt-action-review"]');
+
+  it("offers Review alone, which opens Interaction Details for that item", async () => {
+    const tx = transferOut();
+    const view = document.createElement("transactions-view") as any;
+    const card = await mount(view._renderActionCard(tx, {}, ""), view);
+
+    expect(card.querySelectorAll("sl-button")).toHaveLength(1);
+    expect(review(card)).toHaveLength(1);
+    (review(card)[0] as HTMLElement).click();
+    expect(view._showTransactionDialog).toBe(true);
+    expect(view._currentInteraction).toBe(tx);
+  });
+
+  it("shows Verifying in place of Review while the item is unverified", async () => {
+    const view = document.createElement("transactions-view") as any;
+    const tx = { ...transferOut(), completeness: "Unverified" } as Transaction;
+    const card = await mount(view._renderActionCard(tx, {}, ""), view);
+
+    expect(review(card)).toHaveLength(0);
+    expect(card.querySelector("sl-spinner")).not.toBeNull();
+    expect(card.textContent).toContain("Verifying");
   });
 });

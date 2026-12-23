@@ -1,5 +1,10 @@
 import { css } from "lit";
 
+export const appFontSans = css`
+  -apple-system, BlinkMacSystemFont, "Inter", system-ui, "Segoe UI", Roboto, Helvetica, Arial,
+  sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol"
+`;
+
 export const sharedVars = css`
   :root,
   :host {
@@ -233,9 +238,7 @@ export const sharedVars = css`
 
     /* Fonts */
     --sl-font-mono: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
-    --sl-font-sans:
-      -apple-system, BlinkMacSystemFont, "Inter", system-ui, "Segoe UI", Roboto, Helvetica, Arial,
-      sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+    --sl-font-sans: ${appFontSans};
     --sl-font-serif: Georgia, "Times New Roman", serif;
 
     /* Font sizes */

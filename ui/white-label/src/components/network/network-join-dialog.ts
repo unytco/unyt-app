@@ -18,6 +18,7 @@ import {
 } from "../../services/migration-open-service";
 import { formatBalance } from "../../services/migration-close-service";
 import { sharedVars } from "../../styles/global-vars";
+import { BackPressController } from "../../utils/back-press";
 import { migrationCardStyles } from "../../styles/migration-card.styles";
 import {
   decodeNetworkJoiningInfo,
@@ -97,6 +98,12 @@ interface JoinAttempt {
 export class NetworkJoinDialog extends SignalWatcher(LitElement) {
   @property({ type: Boolean, reflect: true }) open = false;
   @property({ type: String }) offeredCode = "";
+
+  private _back = new BackPressController(
+    this,
+    () => this.open,
+    () => this._close()
+  );
 
   @state() private _phase: "form" | "joining" = "form";
   @state() private _code = "";
@@ -417,6 +424,22 @@ export class NetworkJoinDialog extends SignalWatcher(LitElement) {
         white-space: normal;
         word-break: break-all;
         text-align: right;
+      }
+
+      @media (max-width: 425px) {
+        .dialog-close {
+          top: 4px;
+          right: 4px;
+          width: 44px;
+          height: 44px;
+        }
+
+        .preview-value {
+          min-width: 0;
+          white-space: normal;
+          word-break: break-all;
+          text-align: right;
+        }
       }
 
       .preview-card .error-msg {

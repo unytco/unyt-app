@@ -14,8 +14,10 @@ import {
   isRequestTransaction,
 } from "./transaction-helpers";
 import { TableType, getAllMyRoles } from "./general";
-import { addDecimalStrings } from "./formatters";
+import { addDecimalStrings, localDateStamp } from "./formatters";
 import { formatFeesOwed } from "./fees";
+import { saveTextFile } from "./platform";
+import type { SaveOutcome } from "../types/runtime";
 
 export interface CSVExportOptions {
   filename?: string;
@@ -292,48 +294,18 @@ export class CSVExporter {
     return csvContent;
   }
 
-  /**
-   * Download transactions as CSV file
-   */
   async downloadCSV(
     transactions: Transaction[],
     options: CSVExportOptions = {},
     ledgerState = false
-  ): Promise<void> {
-    if (transactions.length === 0) {
-      console.warn("No transaction data to export");
-      return;
-    }
-
-    const { filename } = options;
+  ): Promise<SaveOutcome> {
     const csvContent = await this.convertToCSV(transactions, options, ledgerState);
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-
-    // Create download link
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
-
-    // Generate filename
-    const finalFilename = filename || this.generateFilename();
-    link.setAttribute("download", finalFilename);
-
-    // Trigger download
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    // Clean up
-    URL.revokeObjectURL(url);
+    const fileName = options.filename || this.generateFilename();
+    return saveTextFile(fileName, csvContent, "text/csv;charset=utf-8;");
   }
 
-  /**
-   * Generate a default filename with current date
-   */
   private generateFilename(): string {
-    const now = new Date();
-    const dateStr = now.toISOString().split("T")[0]; // YYYY-MM-DD format
-    return `transaction-history-${dateStr}.csv`;
+    return `transaction-history-${localDateStamp()}.csv`;
   }
 
   /**
@@ -346,10 +318,10 @@ export class CSVExporter {
     return transactions.filter(tx => types.includes(tx.tx_type));
   }
 
-  /**
-   * Export filtered transactions - Completed transactions (Commitment, ParkedSpend, Accept)
-   */
-  downloadDetailedHistory(transactions: Transaction[], options: CSVExportOptions = {}): boolean {
+  async downloadDetailedHistory(
+    transactions: Transaction[],
+    options: CSVExportOptions = {}
+  ): Promise<SaveOutcome | null> {
     const completedTypes = [
       TransactionType.Commitment,
       TransactionType.Accept,
@@ -360,27 +332,20 @@ export class CSVExporter {
 
     const filteredTransactions = CSVExporter.filterTransactionsByType(transactions, completedTypes);
 
-    if (filteredTransactions.length === 0) {
-      console.warn("No transaction data to export");
-      return false;
-    }
+    if (filteredTransactions.length === 0) return null;
 
     const defaultOptions = {
-      filename: `detailed-history-${new Date().toISOString().split("T")[0]}.csv`,
+      filename: `detailed-history-${localDateStamp()}.csv`,
       ...options,
     };
 
-    this.downloadCSV(filteredTransactions, defaultOptions, true);
-    return true;
+    return this.downloadCSV(filteredTransactions, defaultOptions, true);
   }
 
-  /**
-   * Export filtered transactions - Actionable transactions (Parked, ParkedSpend, RAVE, Accept)
-   */
-  downloadASmartAgreementInteraction(
+  async downloadASmartAgreementInteraction(
     transactions: Transaction[],
     options: CSVExportOptions = {}
-  ): boolean {
+  ): Promise<SaveOutcome | null> {
     const actionableTypes = [
       TransactionType.Parked,
       TransactionType.ParkedSpend,
@@ -394,18 +359,14 @@ export class CSVExporter {
       actionableTypes
     );
 
-    if (filteredTransactions.length === 0) {
-      console.warn("No transaction data to export");
-      return false;
-    }
+    if (filteredTransactions.length === 0) return null;
 
     const defaultOptions = {
-      filename: `smart-agreement-interactions-${new Date().toISOString().split("T")[0]}.csv`,
+      filename: `smart-agreement-interactions-${localDateStamp()}.csv`,
       ...options,
     };
 
-    this.downloadCSV(filteredTransactions, defaultOptions);
-    return true;
+    return this.downloadCSV(filteredTransactions, defaultOptions);
   }
 
   /**
@@ -447,18 +408,4 @@ export function createCSVExporter(
   swimlanes: LaneResponse[]
 ): CSVExporter {
   return new CSVExporter(client, units, swimlanes);
-}
-
-/**
- * Quick export function for simple use cases
- */
-export function exportTransactionsToCSV(
-  transactions: Transaction[],
-  client: AppClient,
-  units: UnitDetail[],
-  swimlanes: LaneResponse[],
-  options: CSVExportOptions = {}
-): void {
-  const exporter = new CSVExporter(client, units, swimlanes);
-  exporter.downloadCSV(transactions, options);
 }

@@ -21,6 +21,7 @@ import type {
 } from "../../types/global";
 import type { GlobalUnit, UnitConfigModalData, UnitDetail } from "../../types/lane";
 import { getUnytTypeName } from "../../types/lane";
+import { BackPressController } from "../../utils/back-press";
 import { IS_CIRCULO_RELEASE, IS_RIDESHARE_RELEASE } from "../../utils/conts";
 import { MICROSECONDS_PER_DAY, NEW_NETWORK_WINDOW_DAYS } from "../../utils/definition-window";
 import { agreementsForBridgingAgent, loadAllAgreements } from "../../utils/init_script";
@@ -49,6 +50,12 @@ export class GlobalInitWizard extends LitElement {
   @property({ type: Object }) globalDefinition: GlobalDefinition | null = null;
   @property({ type: Boolean }) isOpen = false;
   @property({ type: Boolean }) isProgenitorContext = false;
+
+  private _back = new BackPressController(
+    this,
+    () => this.isOpen,
+    () => this.closeWizard()
+  );
 
   @state() private currentStep: WizardStep = "library";
   @state() private completedSteps: Set<WizardStep> = new Set();

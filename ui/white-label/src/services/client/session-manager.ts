@@ -1,6 +1,7 @@
 import { AppWebsocket } from "@holochain/client";
 import { Signal } from "@tnesh-stack/signals";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import { isTauriContext } from "../../utils/conts";
 import {
   appTransportSocket,
@@ -12,9 +13,23 @@ import { bootService } from "./boot-service";
 import { UnytStore } from "./signal-store/store";
 import { RUNTIME_STATUS } from "../../types/runtime";
 import { fireAndForget } from "../../utils/fire-and-forget";
+import { listenFromPageStart } from "../../utils/page-start-ipc";
 
 const VIEW_MODE_KEY = "unyt-view-mode";
 const ACTIVE_APP_KEY = "unyt-active-app-id";
+
+const REBOUND_EVENT = "holochain://rebound";
+
+/** What tauri-plugin-holochain emits after it rebinds the window. */
+interface ReboundEvent {
+  seq: number;
+  app_id: string | null;
+}
+
+/** tauri-plugin-holochain injects its env only into a window it can rebind. */
+function inRebindableWindow(): boolean {
+  return isTauriContext() && !!(window as any).__HC_TAURI_HOLOCHAIN__;
+}
 
 export type AppLifecycle = "idle" | "connecting" | "booting" | "ready" | "error" | "switching";
 
@@ -80,9 +95,12 @@ export class SessionManagerService {
   private histories = new Map<string, ZomeCallHistoryEntry[]>();
 
   private _pageHideHandler: (() => void) | null = null;
-  private _reboundHandler: ((e: Event) => void) | null = null;
+  // tauri-plugin-holochain registers its own rebound listener at document start, which Tauri
+  // can refuse on Android. This one is retried and also does that listener's job.
+  private _reboundListener: Promise<UnlistenFn | null> = Promise.resolve(null);
+  private _lastReboundEventSeq = 0;
 
-  // Live rebounds are handled fire-and-forget from the `holochain-rebound`
+  // Live rebounds are handled fire-and-forget from the `holochain://rebound`
   // listener, so two rapid network switches can overlap. `_reboundChain`
   // serializes the reconnects — one runs to completion before the next starts —
   // and `_reboundSeq` lets a reconnect that a newer rebound has superseded bail
@@ -112,31 +130,51 @@ export class SessionManagerService {
     if (typeof window !== "undefined") {
       this._pageHideHandler = () => this._closeAllSockets();
       window.addEventListener("pagehide", this._pageHideHandler);
-
-      // Direct-mode rebind: the plugin rebinds this persistent window to a
-      // different app (or to the app-less dashboard) in place and emits a
-      // `holochain-rebound` DOM event — reconnect (or show the picker) without a
-      // window recreate or reload.
-      this._reboundHandler = (e: Event) => {
-        const installedAppId = (e as CustomEvent).detail?.installedAppId ?? null;
-        void this.handleRebound(installedAppId);
-      };
-      window.addEventListener("holochain-rebound", this._reboundHandler);
     }
+
+    if (inRebindableWindow()) this._reboundListener = this._listenForRebounds();
   }
 
-  /**
-   * Detach the `pagehide` listener and abandon any state. Intended for
-   * test teardown -- production never disposes the singleton.
-   */
+  private _listenForRebounds(): Promise<UnlistenFn | null> {
+    return listenFromPageStart<ReboundEvent>(REBOUND_EVENT, e =>
+      this._onReboundEvent(e.payload)
+    ).catch(e => {
+      console.error("[SessionManager] Not listening for network switches:", e);
+      return null;
+    });
+  }
+
+  /** Drops a rebound whose seq is not newer, as the plugin's own listener does. */
+  private _onReboundEvent({ seq, app_id }: ReboundEvent): void {
+    if (seq <= this._lastReboundEventSeq) return;
+    this._lastReboundEventSeq = seq;
+    const env = (window as any).__HC_TAURI_HOLOCHAIN__;
+    if (env) env.INSTALLED_APP_ID = app_id ?? "";
+    void this.handleRebound(app_id);
+  }
+
+  /** Waits for the rebound listener: a rebind nobody hears leaves Rust on the new app and the
+   * screen on the old one. */
+  private async _rebindWindow(command: "open_network" | "open_dashboard", args?: InvokeArgs) {
+    if (inRebindableWindow()) {
+      const listening = this._reboundListener;
+      if (!(await listening) && this._reboundListener === listening) {
+        this._reboundListener = this._listenForRebounds();
+      }
+      if (!(await this._reboundListener)) {
+        throw new Error(`${command} skipped: the app is not listening for ${REBOUND_EVENT}`);
+      }
+    }
+    await invoke(command, args);
+  }
+
+  /** Test teardown only: production never disposes the singleton. */
   dispose() {
-    if (typeof window !== "undefined") {
-      if (this._pageHideHandler) window.removeEventListener("pagehide", this._pageHideHandler);
-      if (this._reboundHandler)
-        window.removeEventListener("holochain-rebound", this._reboundHandler);
+    if (typeof window !== "undefined" && this._pageHideHandler) {
+      window.removeEventListener("pagehide", this._pageHideHandler);
     }
     this._pageHideHandler = null;
-    this._reboundHandler = null;
+    void this._reboundListener.then(unlisten => unlisten?.());
   }
 
   /**
@@ -153,10 +191,8 @@ export class SessionManagerService {
     return store;
   }
 
-  /** Full mock: the mock backend skips the window rebind, so the plugin's
-   * `holochain-rebound` event never fires. Emit it (and update the injected
-   * INSTALLED_APP_ID) so `handleRebound` reconnects — the client is faked, so this
-   * is a UI-only handoff. No-op outside the mock. */
+  /** The mock runtime skips the rebind, so `holochain://rebound` never fires: this stands in
+   * for it. The client is faked, so this only moves the UI. */
   private _mockReboundIfMocked(installedAppId: string | null): void {
     if (import.meta.env.VITE_MOCK_CONDUCTOR !== "1" || typeof window === "undefined") {
       return;
@@ -175,7 +211,7 @@ export class SessionManagerService {
     } catch {
       /* storage unavailable — reload falls back to the scenario default */
     }
-    window.dispatchEvent(new CustomEvent("holochain-rebound", { detail: { installedAppId } }));
+    void this.handleRebound(installedAppId);
   }
 
   /**
@@ -190,17 +226,15 @@ export class SessionManagerService {
     }
     // Direct mode: enter the network by rebinding the persistent main window to
     // its app in place (Rust `open_network` -> rebind_window) — no window
-    // recreate. The reconnect is driven by the `holochain-rebound` event
+    // recreate. The reconnect is driven by the `holochain://rebound` event
     // (see handleRebound).
     console.info(`[SessionManager] switchTo('${appId}') -> open_network (rebind)`);
     try {
-      await invoke("open_network", { appId });
+      await this._rebindWindow("open_network", { appId });
       this._mockReboundIfMocked(appId);
     } catch (e) {
-      // open_network can legitimately reject (app not enabled, runtime
-      // restarting). No rebind fired, so the window stays on its current app —
-      // surface the failure rather than letting a raw rejection escape to the
-      // click handler.
+      // Nothing was rebound, so the window stays on its current app. Logged rather than
+      // left to reach the click handler.
       console.error(`[SessionManager] switchTo('${appId}') failed; staying on current app:`, e);
     }
   }
@@ -211,7 +245,7 @@ export class SessionManagerService {
    * In the app-less dashboard window we are already home, so this just ensures
    * the mode (the "apps" route calls goHome on every dashboard load — recreating
    * the window here would loop). From an app-bound window, leave the app by
-   * recreating the main window in app-less dashboard mode.
+   * rebinding the main window to the app-less dashboard.
    */
   goHome() {
     const boundAppId: string = (window as any).__HC_TAURI_HOLOCHAIN__?.INSTALLED_APP_ID || "";
@@ -224,7 +258,9 @@ export class SessionManagerService {
       return;
     }
     console.info("[SessionManager] goHome -> open_dashboard (rebind to dashboard)");
-    void invoke("open_dashboard").then(() => this._mockReboundIfMocked(null));
+    this._rebindWindow("open_dashboard")
+      .then(() => this._mockReboundIfMocked(null))
+      .catch(e => console.error(`[SessionManager] goHome failed; staying on '${boundAppId}':`, e));
   }
 
   /**
@@ -271,7 +307,7 @@ export class SessionManagerService {
   }
 
   /**
-   * React to a live window rebind (the `holochain-rebound` event): the plugin
+   * React to a live window rebind (the `holochain://rebound` event): the plugin
    * rebound the persistent main window to `installedAppId` — or to the app-less
    * dashboard when null — without recreating it. Reconnect @holochain/client to
    * the new app, or show the picker.
@@ -344,7 +380,7 @@ export class SessionManagerService {
   }): Promise<void> {
     const { installed_app_id: appId } = detail;
     console.info(`[SessionManager] handleNetworkCreated('${appId}') -> open_network`);
-    await invoke("open_network", { appId });
+    await this._rebindWindow("open_network", { appId });
     this._mockReboundIfMocked(appId);
   }
 

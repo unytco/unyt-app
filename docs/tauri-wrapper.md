@@ -17,7 +17,6 @@ The Tauri shell (`src-tauri/`) wraps the white-label UI, a Holochain conductor, 
 | `tauri_plugin_single_instance` | Desktop | Prevents duplicate app instances (skipped when `AGENT_ID` env is set, allowing multi-instance dev) |
 | `tauri_plugin_updater` | Desktop | Installs a signed update when the user asks for it (`install_update`) |
 | `tauri_plugin_barcode_scanner` | Mobile | Camera-based barcode/QR scanning |
-| `tauri_plugin_safe_area_insets_css` | Mobile | CSS insets for device notches and safe areas |
 
 ---
 
@@ -37,6 +36,7 @@ Commands are Rust functions exposed to the frontend via `tauri::generate_handler
 | `open_dashboard` | Returns the main window to the network dashboard |
 | `ui_ready` | The webview rendered its first screen: shows the main window (built hidden) and closes the splash, once |
 | `open_logs_folder` | Reveals the app log directory in the system file manager |
+| `move_task_to_back` | Sends the app to the background, as Android does with a back press. The UI calls it for a press nothing on screen uses when no page is left to go back to. Android only. |
 
 ### Links
 
@@ -86,6 +86,12 @@ If the app restarts during a join that needs verification in the join dialog, th
 | `choose_keystore_backup`, `read_keystore_backup`, `check_backup_passphrase`, `discard_pending_restore`, `restore_account` | Restore an account from a `.unytkey` file at a first start, in a new keystore around its key |
 | `retry_account_restore`, `abandon_account_restore`, `join_fresh_after_restore` | Try again and start over on a failed account restore, and join as a new member while the restore waits for a chain |
 | `check_account_again` | Check again and Try again now on the old-copy check |
+
+### Files
+
+| Command | Purpose |
+|---------|---------|
+| `save_text_file` | Saves text where the user picks, offering a file name and its file type, and returns the name it saved the file under. On Android the user picks through the system file picker. |
 
 ### Updates
 
@@ -224,3 +230,9 @@ The frontend communicates with Rust through two mechanisms:
 | `runtime://conductor-disconnected` | Rust -> Frontend | Conductor connection lost |
 | `agent-key-export` | Rust -> Frontend | Menu triggered agent key export |
 | `unyt://deep-link` | Rust -> Frontend | A link reached the running app. No payload: the main window takes links with `take_open_links`, on start and on each event |
+
+### Android system bars, keyboard and WebView
+
+The app runs edge to edge on Android, so the page paints behind the status and navigation bars. `MainActivity` gives each webview a `UnytSystemBars` object, whose `insets()` returns the bar heights in CSS pixels as JSON, and fires `unyt-system-bars` on the page when they change. The UI sets `--system-bar-top` and `--system-bar-bottom` from them. While the keyboard is up, `MainActivity` ends the webview at the top of the keyboard and reports no navigation bar under the page. A navigation bar or camera cutout at the side, as in landscape, gets no CSS value: `MainActivity` narrows the webview to clear it. Beside a cutout, the strip shows the color around the app's screens. Beside a 3-button navigation bar, it shows the scrim Android draws behind the buttons, light or dark with the system theme. All of this works from Android 7, the oldest version the app installs on.
+
+`MainActivity` also gives each webview a `UnytWebViewUpdate` object. Its `label()` returns the name of the app that provides the WebView, such as Android System WebView or Chrome, and `app()` returns the app's own name as the launcher shows it. Its `open()` opens the WebView provider's page in Google Play, or on play.google.com in a browser when Google Play is missing. The splash page and the main page both load `public/outdated-webview.js`, an ES5 script that a WebView too old for the bundle still runs. If the bundle did not run, or the WebView lacks an API or CSS feature the bundle depends on, the script covers the page with a notice that names both apps and opens Google Play from its button.

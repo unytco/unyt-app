@@ -225,6 +225,15 @@ export class BootStatusDisplay extends LitElement {
           white-space: normal;
         }
 
+        .boot-step {
+          grid-template-columns: 1fr 32px minmax(0, max-content) 1fr;
+        }
+
+        .boot-step.completed,
+        .boot-step:not(.current) {
+          margin-left: 0;
+        }
+
         .check-mark {
           font-size: 24px;
           -webkit-text-stroke: 0.5px var(--unyt-accept-color);

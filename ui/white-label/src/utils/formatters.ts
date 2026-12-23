@@ -624,6 +624,12 @@ export function toToastMessage(message: string | false | [string, string]): stri
   return message ? message[0] : getCopy("error-occurred");
 }
 
+export function localDateStamp(): string {
+  const date = new Date();
+  const twoDigits = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
+}
+
 export const formatFullDateTime = (timestamp: number): string =>
   new Date(timestamp / 1000).toLocaleString(getLocale(), {
     dateStyle: "medium",

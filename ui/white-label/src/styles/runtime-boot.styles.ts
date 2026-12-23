@@ -140,7 +140,7 @@ export const runtimeComponentStyles = css`
     flex-direction: column;
     align-items: center;
     width: 100%;
-    min-height: 180px;
+    min-height: var(--boot-status-min-height, 180px);
     justify-content: flex-start;
     gap: 10px;
   }
@@ -235,7 +235,7 @@ export const runtimeComponentStyles = css`
 
   .connection-footer-container {
     position: absolute;
-    bottom: 20px;
+    bottom: calc(20px + var(--app-safe-area-bottom));
     left: 50%;
     transform: translateX(-50%);
     z-index: 10001;
@@ -294,6 +294,12 @@ export const runtimeComponentStyles = css`
     transition:
       opacity 0.6s ease-out,
       transform 0.6s ease-out;
+  }
+
+  @media (max-width: 425px) {
+    .modal-container {
+      box-sizing: border-box;
+    }
   }
 
   .modal-container.closing {

@@ -11035,17 +11035,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tauri-plugin-safe-area-insets-css"
-version = "0.2.0"
-source = "git+https://github.com/guillemcordoba/tauri-plugin-safe-area-insets-css?rev=5713112d9b7c92fff23809d748853507c436bc47#5713112d9b7c92fff23809d748853507c436bc47"
-dependencies = [
- "serde",
- "tauri",
- "tauri-plugin",
- "thiserror 2.0.18",
-]
-
-[[package]]
 name = "tauri-plugin-shell"
 version = "2.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12122,6 +12111,7 @@ dependencies = [
  "holochain_nonce",
  "hyper-tls",
  "image",
+ "jni 0.21.1",
  "json-patch",
  "lair_keystore",
  "log",
@@ -12147,7 +12137,6 @@ dependencies = [
  "tauri-plugin-http",
  "tauri-plugin-log",
  "tauri-plugin-notification",
- "tauri-plugin-safe-area-insets-css",
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",

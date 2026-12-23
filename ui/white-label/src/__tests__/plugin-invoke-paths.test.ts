@@ -17,19 +17,32 @@ const RELEASED_PLATFORMS = ["linux", "macOS", "windows"];
 const WINDOW = "main";
 
 type Permission = string | { identifier: string };
-type Capability = { windows: string[]; platforms?: string[]; permissions: Permission[] };
+type Capability = {
+  identifier: string;
+  windows: string[];
+  platforms?: string[];
+  permissions: Permission[];
+};
 type PluginManifest = {
   default_permission?: { permissions: string[] } | null;
   permissions?: Record<string, { commands: { allow: string[] } }>;
   permission_sets?: Record<string, { permissions: string[] }>;
 };
 
+const tauriConf = Object.values(
+  (import.meta as any).glob("../../../../src-tauri/tauri.conf.json", {
+    eager: true,
+    import: "default",
+  }) as Record<string, { app: { security: { capabilities: string[] } } }>
+)[0]!;
+
+/** Tauri enables only the capability files `tauri.conf.json` lists. */
 const capabilities = Object.values(
   (import.meta as any).glob("../../../../src-tauri/capabilities/*.json", {
     eager: true,
     import: "default",
   }) as Record<string, Capability>
-);
+).filter(c => tauriConf.app.security.capabilities.includes(c.identifier));
 
 const manifests = Object.values(
   (import.meta as any).glob("../../../../src-tauri/gen/schemas/acl-manifests.json", {
@@ -38,9 +51,11 @@ const manifests = Object.values(
   }) as Record<string, Record<string, PluginManifest>>
 )[0]!;
 
-/** `core:window:allow-close` names permission `allow-close` of plugin `core:window`. */
+/** `core:window:allow-close` names permission `allow-close` of plugin `core:window`, and
+ * `allow-quit-app` names one of the app's own. */
 function splitIdentifier(identifier: string): [plugin: string, permission: string] {
   const at = identifier.lastIndexOf(":");
+  if (at === -1) return ["__app-acl__", identifier];
   return [identifier.slice(0, at), identifier.slice(at + 1)];
 }
 
@@ -63,17 +78,25 @@ function allowedBy(plugin: string, permission: string): string[] {
   );
 }
 
-function allowedOn(platform: string): Set<string> {
+function allowedOn(platform: string, window = WINDOW): Set<string> {
   return new Set(
     capabilities
-      .filter(c => c.windows.includes(WINDOW) && (!c.platforms || c.platforms.includes(platform)))
+      .filter(c => c.windows.includes(window) && (!c.platforms || c.platforms.includes(platform)))
       .flatMap(c => c.permissions)
       .flatMap(p => allowedBy(...splitIdentifier(typeof p === "string" ? p : p.identifier)))
   );
 }
 
+/** Tauri reads `plugin:app` as its own `core:app` plugin. */
+function pluginKey(name: string): string {
+  return manifests[name] || !manifests[`core:${name}`] ? name : `core:${name}`;
+}
+
 const invokes = productionSources.flatMap(([path, source]) =>
-  [...source.matchAll(/plugin:([\w-]+)\|(\w+)/g)].map(m => ({ call: `${m[1]}|${m[2]}`, path }))
+  [...source.matchAll(/plugin:([\w-]+)\|(\w+)/g)].map(m => ({
+    call: `${pluginKey(m[1]!)}|${m[2]}`,
+    path,
+  }))
 );
 
 describe("an invoke path names a command the capabilities allow", () => {
@@ -103,5 +126,24 @@ describe("an invoke path names a command the capabilities allow", () => {
       .filter(({ call }) => !allowed.has(call))
       .map(({ call, path }) => `${call} (${path})`);
     expect(refused).toEqual([]);
+  });
+});
+
+describe("the Android back button wiring", () => {
+  const calls = [
+    "core:app|register_listener",
+    "core:app|remove_listener",
+    "__app-acl__|move_task_to_back",
+  ];
+
+  it.each(["main", "splashscreen"])("is allowed in the %s window, which loads it", window => {
+    const allowed = allowedOn("android", window);
+    expect(calls.filter(call => !allowed.has(call))).toEqual([]);
+  });
+
+  it.each(RELEASED_PLATFORMS)("grants no window the Android command on %s", platform => {
+    for (const window of ["main", "splashscreen"]) {
+      expect(allowedOn(platform, window).has("__app-acl__|move_task_to_back")).toBe(false);
+    }
   });
 });

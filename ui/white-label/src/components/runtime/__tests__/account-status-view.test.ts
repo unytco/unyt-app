@@ -70,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   document.body.innerHTML = "";
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("account-status-view: the old-copy check", () => {
@@ -108,6 +109,13 @@ describe("account-status-view: the old-copy check", () => {
 
     await press(el, getCopy("quit-unyt"));
     expect(calls("quit_app")).toHaveLength(1);
+  });
+
+  it("on Android offers no Quit Unyt, and keeps the way on", async () => {
+    vi.stubGlobal("__unytPlatform", "android");
+    const el = await mount(check("behind"));
+
+    expect(labels(el)).toEqual([getCopy("export-agent-key-ellipsis")]);
   });
 
   it("Export Agent Key... on copycheck-02 opens the dialog over the card, which saves there and gives focus back", async () => {

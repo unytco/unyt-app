@@ -1,3 +1,4 @@
+import "./bundle-ran";
 import "./utils/console-to-log";
 import { lineageKey, STARTED_KEY, CLOSED_KEY } from "./services/migration-lock-keys";
 
@@ -69,6 +70,10 @@ import "@shoelace-style/shoelace/dist/components/switch/switch.js";
 
 import { showFocusRingOnTab } from "./utils/tab-focus-ring";
 showFocusRingOnTab();
+
+import { closePopupsOnBack } from "./utils/back-press";
+import { isAndroid } from "./utils/platform";
+if (isAndroid()) closePopupsOnBack();
 
 // Initialize locale-aware number formatting
 import { initNumeralLocale } from "./utils/formatters";

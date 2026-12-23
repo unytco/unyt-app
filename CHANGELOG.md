@@ -8,7 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+
+- UI: **On a phone, screens and dialogs fit the screen and keep clear of the status and navigation bars.**
+- UI: **On Android, back closes the open dialog or menu, else goes back one page.**
+- UI: **Exporting history asks where to save the file, and names the file it saved.**
+- UI: **Saving a lane or agreement design to a file asks where to save it, and names the file it saved.**
+- UI: **An exported file is named with today's date where you are.**
+- UI: **The notice at the top of the screen shows the app's font and its icon.**
+- App: **On Android, the screen makes room for the keyboard, so the field you type in and the dialog's buttons stay in view.**
+- App: **On Android, the app no longer stops on a white screen at startup.**
+- UI: **On Android, tapping a network always opens it, even right after the app starts.**
+- App: **On Android, a phone with an outdated WebView shows how to update it.**
+
 ### Added
+
+- UI: **On a phone, the Swap, Transfer and Pay buttons name themselves, and each action item opens with Review.**
+
 ### Changed
 
 ## [1.0.3]

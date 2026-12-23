@@ -1,0 +1,6 @@
+/* MainActivity's bar heights include Android's navigation bar, which the WebView's env() can leave
+   out. */
+:root {
+  --app-safe-area-top: max(env(safe-area-inset-top, 0px), var(--system-bar-top, 0px));
+  --app-safe-area-bottom: max(env(safe-area-inset-bottom, 0px), var(--system-bar-bottom, 0px));
+}

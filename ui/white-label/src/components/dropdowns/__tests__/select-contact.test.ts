@@ -212,6 +212,10 @@ function typeIntoTrigger(el: any, value: string): void {
   input.dispatchEvent(new CustomEvent("sl-input"));
 }
 
+/** The pasted key in full, under the field that shows only a slice of it. */
+const fullKey = (el: any): Element | null =>
+  el.shadowRoot.querySelector('[data-testid="unyt-recipient-full-key"]');
+
 function holdLookups(): Array<(present: boolean) => void> {
   const answers: Array<(present: boolean) => void> = [];
   agentDataPresentMock.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
@@ -405,6 +409,7 @@ describe("select-contact manual pubkey entry (component)", () => {
     // The valid checkmark icon is shown once the agent check completed.
     expect(el.shadowRoot.querySelector(".status-icon.valid")).toBeTruthy();
     expect(el.shadowRoot.querySelector(".inline-warning")).toBeNull();
+    expect(fullKey(el)?.textContent?.trim()).toBe(STRANGER_B64);
   });
 
   it("a valid uhCAk key whose agent is absent re-emits isFound:false and warns", async () => {
@@ -595,6 +600,7 @@ describe("select-contact manual pubkey entry (component)", () => {
     const danger = el.shadowRoot.querySelector(".inline-danger");
     expect(danger).toBeTruthy();
     expect(danger.textContent).toContain(getCopy("agent-key-not-found"));
+    expect(fullKey(el)).toBeNull();
   });
 
   it("infrastructure branches: holochain rejects an ethereum address; ethereum accepts it without a holochain lookup", async () => {
