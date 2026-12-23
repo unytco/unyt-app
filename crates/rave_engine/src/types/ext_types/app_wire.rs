@@ -1,6 +1,5 @@
-//! The bytes the Unyt app's copies of these types are held to. The app builds on a newer
-//! holochain than this crate's hdk, so it keeps copies, and its own test reads
-//! `app_wire.golden` back through them.
+//! The bytes the Unyt app's copies of these types are held to:
+//! `src-tauri/src/zome_types/wire.rs` reads `app_wire.golden` back through them.
 
 use super::{AgentSlice, ChainStanding, GetAgentSummaryInput};
 use crate::test_support::fixture::entries;
@@ -66,7 +65,8 @@ fn warrants() -> Vec<SignedWarrant> {
     ]
 }
 
-/// The exhaustive match makes a variant an hdk bump adds a compile error here.
+/// Exhaustive, so a `ChainStatus` variant an hdk bump adds fails to compile here until the
+/// golden file has a case for it.
 fn standing(status: ChainStatus) -> (&'static str, String) {
     let name = match &status {
         ChainStatus::Empty => "ChainStanding::Empty",

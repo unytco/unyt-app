@@ -1,4 +1,4 @@
-//! Fixture files of `name = encoding` lines, with `#` comments and blank lines between.
+//! `src-tauri/src/zome_types/wire.rs` includes this file by path, so it uses std alone.
 
 use std::collections::BTreeMap;
 

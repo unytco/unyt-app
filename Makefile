@@ -98,9 +98,8 @@ ui-test: install
 ui-lint: install
 	cd ui/white-label && npm run lint
 
-# src-tauri is a Cargo workspace of its own, so every cargo command covers both workspaces.
-# CI checks the app in a target directory of its own, because its cache keeps a target
-# directory's artifacts for one workspace only.
+# src-tauri is a Cargo workspace of its own. CI checks it in src-tauri/target, because
+# rust-cache prunes a target directory to the artifacts of one workspace.
 APP_MANIFEST = --manifest-path src-tauri/Cargo.toml
 APP_TARGET_DIR ?= target
 
@@ -113,7 +112,7 @@ tauri-ui-tests/node_modules: tauri-ui-tests/package-lock.json
 # The tauri suite needs a purpose-built binary: MOCK (zome layer faked) for the
 # mocked-* specs, REAL for the boot smoke. Both builds share
 # target/debug/$(DEV_BINARY), so switching mock ↔ real always rebuilds, and
-# `cargo clean -p unyt-app` forces the tauri-build asset re-embed (an
+# cleaning unyt-app forces the tauri-build asset re-embed (an
 # incremental relink ships a stale frontend — tauri-ui-tests/README.md).
 # `ci-prepare` stubs workdir/unyt.happ (build.rs `include_bytes!`s it) — the mock
 # runtime never loads the hApp, so the empty stub is enough. (The real boot smoke

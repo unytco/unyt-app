@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use zfuel::fuel::ZFuel;
 
-/// Amounts by unit index.
 #[derive(Serialize, Debug, Default)]
 pub struct UnitMap(BTreeMap<String, ZFuel>);
 

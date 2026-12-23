@@ -1,6 +1,7 @@
 //! The old-copy check, the restore grant and the join fresh of the app
 //! (`src-tauri/src/account_check`, `src-tauri/src/account_restore`), run on real conductors
-//! through the same files the app builds.
+//! through the same files the app builds. Here they build on the root's holochain 0.7.1 and in
+//! the app on 0.7.3, so they keep to the API both share.
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,7 +29,8 @@ mod join_fresh;
 #[allow(dead_code)]
 #[path = "../../../src-tauri/src/account_check/verdict.rs"]
 mod verdict;
-// The app's copies of these types encode as the DNA's own, as src-tauri/src/zome_types/wire.rs tests.
+// calls.rs reads its types from super::zome_types: here the DNA's own, which the app's copies
+// match byte for byte (src-tauri/src/zome_types/wire.rs).
 use rave_engine::types::ext_types as zome_types;
 
 use calls::{network_verdict, FirstSeqs, ZomeCaller};

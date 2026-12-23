@@ -37,11 +37,11 @@ holochain_nonce = "=0.7.3"
 # The `SerializedBytes` derive names this crate.
 holochain_serialized_bytes = "0.0.57"
 futures = "0.3"
-# The amount inside the zome types of src/zome_types, so the version the DNA uses.
+# ZFuel is the amount inside src/zome_types, so it stays at the DNA's version.
 zfuel = "0.9.1"
 # The runtime-tauri input in flake.nix names the revision whose Rust toolchain built
 # dnas/alliance/build-hashes, so it can differ from this one. A git revision because no
-# release of the plugin runs on holochain 0.7.2 or later.
+# release of the plugin builds with holochain 0.7.2 or later.
 tauri-plugin-holochain = { git = "https://github.com/holochain/runtime-tauri", rev = "c8979651fee4ddc6406708cc28d263cab34c8a6e" }
 
 # service_providers_utils = { git = "https://github.com/darksoil-studio/service-providers", branch = "main-0.6" }
@@ -133,8 +133,8 @@ hex = "0.4"
 json-patch = "3"
 tokio = { version = "1", features = ["full", "test-util"] }
 
-# Every holochain release has a build dependency on hdk, and one lock holds one hdk 0.7.
-# The app runs a newer holochain than the DNA builds on, so it has a lock of its own.
+# holochain build-depends on hdk at its own version or later, and one lock holds one hdk 0.7.
+# The DNA stays on hdk 0.7.1, so the app runs a newer holochain from a lock of its own.
 [workspace]
 resolver = "2"
 
@@ -153,7 +153,7 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
-# The root workspace patches wasmer the same way, so every build runs one wasmer.
+# wasmer 7.1.0 with a fix that keeps a host function error under wasmi from aborting the process.
 [patch.crates-io]
 wasmer = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
 wasmer-compiler = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }

@@ -45,8 +45,7 @@ jobs:
           sed -i "s/^version = \"$old_re\"$/version = \"$VERSION\"/" Cargo.toml src-tauri/Cargo.toml
           # In place, not through jq, which would reformat the whole file.
           sed -i "s/^  \"version\": \"$old_re\",$/  \"version\": \"$VERSION\",/" src-tauri/tauri.conf.json
-          # Only the workspace crates' entries: a dependency already in the lock is never upgraded.
-          # src-tauri is a workspace of its own, with its own lock.
+          # Only each workspace's own entries: a dependency already in either lock is never upgraded.
           cargo update --workspace
           cargo update --workspace --manifest-path src-tauri/Cargo.toml
 

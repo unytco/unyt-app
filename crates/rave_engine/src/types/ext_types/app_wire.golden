@@ -1,7 +1,7 @@
-# The zome types the Unyt app keeps copies of, as holochain_serialized_bytes messagepack:
+# The zome call types the Unyt app keeps copies of, as holochain_serialized_bytes messagepack:
 # byte for byte what crosses a zome call between the app and the transactor zome.
-# app_wire.rs prints these lines from rave_engine's types, and the app's
-# src-tauri/src/zome_types/wire.rs reads them back through its copies.
+# src-tauri/src/zome_types/wire.rs reads these lines back through its copies. When a type
+# changes, the app_wire.rs test fails and prints the lines that belong here.
 AgentSlice = 84aa616374696f6e5f7365712aac69735f77617272616e746564c3af69735f636861696e5f636c6f736564c2a762616c616e636583a130a6313233342e35a3323535a137a133a92d302e303030303031
 AgentSlice::closed = 84aa616374696f6e5f736571c0ac69735f77617272616e746564c2af69735f636861696e5f636c6f736564c3a762616c616e636580
 GetAgentSummaryInput = 82a56167656e74c427842024a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1ac6765745f7374726174656779c0

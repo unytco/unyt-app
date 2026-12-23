@@ -764,9 +764,8 @@ pub(crate) fn build_roles_settings(
     Ok(roles_settings)
 }
 
-/// Encode a migration package as install-time `init_properties` for the DNA's
-/// `init` to read. Pure msgpack serialization — no hdk host call — so it mirrors
-/// the DNA's `MigrationInitRequest::try_from(init_properties.0)` decode exactly.
+/// The package as install-time `init_properties`, in the bytes the DNA's `init` decodes
+/// (`zome_types/wire.rs` holds the copy to them).
 fn migration_init_properties(pkg: &MigrationInitRequest) -> Result<InitProperties, String> {
     SerializedBytes::try_from(pkg)
         .map(InitProperties)

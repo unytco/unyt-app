@@ -33,7 +33,7 @@ jobs:
         suite: [integration tests]
     # Ubuntu 26.04 has no webkit2gtk-driver package.
     runs-on: ubuntu-24.04
-    # Covers a cold build of the whole workspace, the mock tiers and setup.
+    # Covers a cold build of the app, the mock tiers and setup.
     timeout-minutes: 150
     env:
       # No debug info: it cuts compile time and the target/ the cache saves, and costs only

@@ -1,7 +1,7 @@
 //! Each copy must read the bytes the DNA's own type encodes and write them back unchanged.
 //! `app_wire.golden` holds what `rave_engine` encodes for the call types, and `v0_2.frozen`
-//! is the migration wire its freeze test holds. A field a copy lacks, adds, renames or
-//! reorders changes the bytes it writes back.
+//! is the migration wire its freeze test holds. A decode alone passes a copy that drops a
+//! field, so each copy writes the bytes back too.
 
 use std::fmt::Debug;
 
@@ -29,7 +29,7 @@ fn round_trip<T: DeserializeOwned + Serialize + Debug>(encoded: &str) -> Result<
 
 type RoundTrip = fn(&str) -> Result<String, String>;
 
-/// A golden line is named by the type it encodes, then `::` and the case.
+/// A golden line's name is the type it encodes, with an optional `::case` after it.
 const COPIES: [(&str, RoundTrip); 3] = [
     ("AgentSlice", round_trip::<AgentSlice>),
     ("ChainStanding", round_trip::<ChainStanding>),

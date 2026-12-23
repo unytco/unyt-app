@@ -12,7 +12,7 @@ CONST_RANDOM_SEED = { value = "unyt", force = true }
 # does not set it. It can go at tauri-build 2.7, which reads build.windows.staticVCRuntime.
 STATIC_VCRUNTIME = "true"
 
-# The app in src-tauri is a workspace of its own, and it builds here too, where release
-# pipelines and the UI tests find it.
+# src-tauri is a workspace of its own. A relative path here is from the repo root, so the app
+# builds into the root target/ too, where the Makefile's tauri recipes and tauri-ui-tests find it.
 [build]
 target-dir = "target"

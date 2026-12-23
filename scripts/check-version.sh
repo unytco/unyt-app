@@ -4,13 +4,12 @@
 # src-tauri/Cargo.toml's [package] version is the SOURCE OF TRUTH. It compiles in as
 # CARGO_PKG_VERSION, and get_version() turns it into the app id and the on-disk data directory
 # (src-tauri/src/app_config.rs, src-tauri/src/joining/mod.rs, src-tauri/src/runtime/boot/holochain.rs),
-# so it is the string that decides which chains a build reattaches to. It is a literal rather than
-# inherited from the workspace, so it can drift from the rest and nothing else would notice.
+# so it is the string that decides which chains a build reattaches to. It sits in a workspace of its
+# own, so it can drift from the root's [workspace.package] and nothing else would notice.
 #
-# unyt_cli takes version.workspace = true, so the workspace root governs it. The lock entries are
-# checked too, since a bump that skips `cargo update` leaves them behind: src-tauri is a workspace
-# of its own, so unyt-app is in src-tauri/Cargo.lock and unyt_cli in Cargo.lock. The zome crates are
-# left out: an X.Y.0 release alone sets their version, since it reaches the DNA through the wasm.
+# unyt_cli takes version.workspace = true, so the root Cargo.toml governs it. The lock entries are
+# checked too, since a bump that skips `cargo update` leaves them behind. The zome crates are left
+# out: an X.Y.0 release alone sets their version, since it reaches the DNA through the wasm.
 #
 # Usage:  scripts/check-version.sh
 # Exit 0 and echo the version (e.g. "0.105.0") on agreement; non-zero and a reason on a mismatch.
