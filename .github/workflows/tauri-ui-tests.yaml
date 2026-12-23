@@ -79,9 +79,11 @@ jobs:
 
       - name: Cache cargo dependencies
         # Its own key, apart from rust.yaml's, so the large Tauri target/ does not
-        # crowd out the caches the Rust jobs restore.
+        # crowd out the caches the Rust jobs restore. Only the app builds here, in the
+        # target/ at the repo root.
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: src-tauri -> ../target
           shared-key: tauri-ui
           cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}

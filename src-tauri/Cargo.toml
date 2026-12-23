@@ -28,17 +28,21 @@ tauri = { version = "2.11", features = [] }
 # pulls in transitively: `encryption` and `wasmer-sys-cranelift` hold whatever
 # features runtime-tauri asks for. `sweettest` is deliberately absent: it is test
 # scaffolding and must never reach the shipped binary.
-holochain = { workspace = true }
-holochain_client = { version = "=0.9.1" }
-holochain_nonce = { workspace = true }
+holochain = { version = "=0.7.3", default-features = false, features = [
+  "encryption",
+  "wasmer-sys-cranelift",
+] }
+holochain_client = { version = "=0.9.3" }
+holochain_nonce = "=0.7.3"
 # The `SerializedBytes` derive names this crate.
 holochain_serialized_bytes = "0.0.57"
-futures = { workspace = true }
+futures = "0.3"
 # The amount inside the zome types of src/zome_types, so the version the DNA uses.
 zfuel = "0.9.1"
 # The runtime-tauri input in flake.nix names the revision whose Rust toolchain built
-# dnas/alliance/build-hashes, so it can differ from this one.
-tauri-plugin-holochain = "0.2.0"
+# dnas/alliance/build-hashes, so it can differ from this one. A git revision because no
+# release of the plugin runs on holochain 0.7.2 or later.
+tauri-plugin-holochain = { git = "https://github.com/holochain/runtime-tauri", rev = "c8979651fee4ddc6406708cc28d263cab34c8a6e" }
 
 # service_providers_utils = { git = "https://github.com/darksoil-studio/service-providers", branch = "main-0.6" }
 # push_notifications_service_trait = { git = "https://github.com/darksoil-studio/push-notifications-service", branch = "main-0.6" }
@@ -71,7 +75,12 @@ percent-encoding = "2"
 app_dirs2 = "2.5.5"
 tempfile = "3"
 anyhow = "1"
-chrono = { workspace = true }
+chrono = { version = "0.4.39", default-features = false, features = [
+  "clock",
+  "std",
+  "oldtime",
+  "serde",
+] }
 uuid = "1"
 serde = "1"
 serde_json = "1"
@@ -85,7 +94,7 @@ secrecy = { version = "0.8", features = ["serde"] }
 zeroize = { version = "1.8", features = ["derive"] }
 sha2 = "0.10"
 # Must match the lair_keystore version and features holochain_keystore uses.
-lair_keystore = { version = "=0.7.1", default-features = false, features = [
+lair_keystore = { version = "=0.9.0", default-features = false, features = [
   "rusqlite-bundled-sqlcipher-vendored-openssl",
 ] }
 
@@ -114,12 +123,42 @@ tauri-utils = { version = "~2.9", default-features = false }
 # Minor pinned: updater.rs configures the plugin's reqwest client, which a minor release may change.
 tauri-plugin-updater = "~2.12.0"
 minisign-verify = "0.2"
-semver = { workspace = true }
+semver = { version = "1.0", features = ["serde"] }
 
 [dev-dependencies]
 tauri = { version = "2.11", features = ["test"] }
 # Tests build keystores with the runtime's own lair spawn and hc-auth key mint.
-holochain_keystore = "=0.7.1"
+holochain_keystore = "=0.7.3"
 hex = "0.4"
 json-patch = "3"
 tokio = { version = "1", features = ["full", "test-util"] }
+
+# Every holochain release has a build dependency on hdk, and one lock holds one hdk 0.7.
+# The app runs a newer holochain than the DNA builds on, so it has a lock of its own.
+[workspace]
+resolver = "2"
+
+[profile.dev]
+opt-level = "z"
+
+# runtime-tauri's recommended profile for apps on tauri-plugin-holochain. Dependency
+# debug info would otherwise make an Android debug library too big to install.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# The root workspace patches wasmer the same way, so every build runs one wasmer.
+[patch.crates-io]
+wasmer = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-compiler = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-compiler-cranelift = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-derive = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-middlewares = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-types = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-vm = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }

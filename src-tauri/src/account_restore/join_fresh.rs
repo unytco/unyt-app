@@ -2,7 +2,7 @@ use std::future::Future;
 
 use holochain::prelude::{AppStatus, DisabledAppReason};
 
-/// In Holochain 0.7.1, an enable of a cell with no genesis fails with this error. That
+/// In Holochain 0.7.3, an enable of a cell with no genesis fails with this error. That
 /// enable does not run genesis.
 const NO_GENESIS: &str = "CellWithoutGenesis";
 

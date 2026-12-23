@@ -1,8 +1,6 @@
 [profile.dev]
 opt-level = "z"
 
-# runtime-tauri's recommended profile for apps on tauri-plugin-holochain. Dependency
-# debug info would otherwise make an Android debug library too big to install.
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
@@ -18,7 +16,6 @@ members = [
   "crates/*",
   "dnas/*/zomes/coordinator/*",
   "dnas/*/zomes/integrity/*",
-  "src-tauri",
   "sweettest",
 ]
 resolver = "2"
@@ -45,9 +42,6 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 hdi = "0.8.1"
 hdk = "0.7.1"
 hex = "0.4"
-# Production-facing feature set, inherited by `src-tauri` via `holochain.workspace = true`.
-# The `sweettest` feature is deliberately NOT here: it is test scaffolding and must
-# not compile into the shipped Tauri binary. The `sweettest` crate adds it locally.
 holochain = { version = "=0.7.1", default-features = false, features = [
   "encryption",
   "wasmer-sys-cranelift",

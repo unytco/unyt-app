@@ -7,9 +7,10 @@
 # so it is the string that decides which chains a build reattaches to. It is a literal rather than
 # inherited from the workspace, so it can drift from the rest and nothing else would notice.
 #
-# unyt_cli takes version.workspace = true, so the workspace root governs it. Cargo.lock entries are
-# checked too, since a bump that skips `cargo update` leaves them behind. The zome crates are left
-# out: an X.Y.0 release alone sets their version, since it reaches the DNA through the wasm.
+# unyt_cli takes version.workspace = true, so the workspace root governs it. The lock entries are
+# checked too, since a bump that skips `cargo update` leaves them behind: src-tauri is a workspace
+# of its own, so unyt-app is in src-tauri/Cargo.lock and unyt_cli in Cargo.lock. The zome crates are
+# left out: an X.Y.0 release alone sets their version, since it reaches the DNA through the wasm.
 #
 # Usage:  scripts/check-version.sh
 # Exit 0 and echo the version (e.g. "0.105.0") on agreement; non-zero and a reason on a mismatch.
@@ -29,11 +30,11 @@ manifest_version() { # <file> <section>
   ' "$1"
 }
 
-# The version Cargo.lock records for one package. In the lock the version line follows the name.
-lock_version() { # <package name>
-  awk -v name="$1" -F'"' '
+# The version a lock records for one package. In the lock the version line follows the name.
+lock_version() { # <lock relative to ROOT> <package name>
+  awk -v name="$2" -F'"' '
     $0 == "name = \"" name "\"" { getline; if ($0 ~ /^version = /) print $2; exit }
-  ' "$ROOT/Cargo.lock"
+  ' "$ROOT/$1"
 }
 
 app="$(manifest_version "$ROOT/src-tauri/Cargo.toml" package)"
@@ -49,11 +50,12 @@ workspace="$(manifest_version "$ROOT/Cargo.toml" workspace.package)"
 [ "$workspace" = "$app" ] ||
   fail "[workspace.package] is $workspace, but the app version is $app"
 
-for pkg in unyt-app unyt_cli; do
-  locked="$(lock_version "$pkg")"
-  [ -n "$locked" ] || fail "Cargo.lock has no version for $pkg"
+for entry in src-tauri/Cargo.lock:unyt-app Cargo.lock:unyt_cli; do
+  lock="${entry%%:*}" pkg="${entry#*:}"
+  locked="$(lock_version "$lock" "$pkg")"
+  [ -n "$locked" ] || fail "$lock has no version for $pkg"
   [ "$locked" = "$app" ] ||
-    fail "Cargo.lock has $pkg at $locked, but the app version is $app. Run 'cargo update --workspace'."
+    fail "$lock has $pkg at $locked, but the app version is $app. Run 'cargo update --workspace' in its workspace."
 done
 
 echo "$app"

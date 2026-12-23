@@ -11,3 +11,8 @@ CONST_RANDOM_SEED = { value = "unyt", force = true }
 # tauri-build 2.6 links the VC runtime statically only with this set, and the tauri CLI
 # does not set it. It can go at tauri-build 2.7, which reads build.windows.staticVCRuntime.
 STATIC_VCRUNTIME = "true"
+
+# The app in src-tauri is a workspace of its own, and it builds here too, where release
+# pipelines and the UI tests find it.
+[build]
+target-dir = "target"

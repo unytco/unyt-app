@@ -98,6 +98,12 @@ ui-test: install
 ui-lint: install
 	cd ui/white-label && npm run lint
 
+# src-tauri is a Cargo workspace of its own, so every cargo command covers both workspaces.
+# CI checks the app in a target directory of its own, because its cache keeps a target
+# directory's artifacts for one workspace only.
+APP_MANIFEST = --manifest-path src-tauri/Cargo.toml
+APP_TARGET_DIR ?= target
+
 # `tauri build` names the binary after mainBinaryName.
 DEV_BINARY = $(shell node -p "require('./src-tauri/tauri.conf.json').mainBinaryName")
 
@@ -113,7 +119,7 @@ tauri-ui-tests/node_modules: tauri-ui-tests/package-lock.json
 # runtime never loads the hApp, so the empty stub is enough. (The real boot smoke
 # needs the real DNA: `tauri-build-real` depends on `build`.)
 tauri-build-mock: install ci-prepare
-	cargo clean -p unyt-app
+	cargo clean $(APP_MANIFEST) -p unyt-app
 	VITE_MOCK_CONDUCTOR=1 VITE_MIGRATION_SERVICE_URL=http://mock-migration.test \
 	UNYT_JOINING_SERVICE_URL="" HOLOCHAIN_ARC_FACTOR="" VITE_DEV_FEATURES_ENABLED=true \
 	yarn tauri build --debug --no-bundle --config tauri-ui-tests/tauri.test.conf.json
@@ -122,7 +128,7 @@ tauri-build-mock: install ci-prepare
 # (`build` runs `yarn build:happ`), not the ci-prepare stub. That DNA pack is heavy — which is
 # why the smoke is a separate target, kept OUT of the per-PR `tauri-test` (see there).
 tauri-build-real: build
-	cargo clean -p unyt-app
+	cargo clean $(APP_MANIFEST) -p unyt-app
 	UNYT_JOINING_SERVICE_URL="" VITE_MIGRATION_SERVICE_URL="" HOLOCHAIN_ARC_FACTOR="" \
 	VITE_DEV_FEATURES_ENABLED=true \
 	yarn tauri build --debug --no-bundle --config tauri-ui-tests/tauri.test.conf.json
@@ -207,15 +213,21 @@ ci-prepare:
 		touch workdir/unyt.happ; \
 	fi
 
+fmt:
+	cargo fmt
+	cargo fmt $(APP_MANIFEST)
+
 ci-fmt-check:
 	cargo fmt -- --check
+	cargo fmt $(APP_MANIFEST) -- --check
 
 ci-clippy: ci-prepare
 	cargo clippy --workspace --all-targets --features transactor_integrity/test-utils -- -D warnings -D clippy::disallowed_methods
+	cargo clippy $(APP_MANIFEST) --target-dir $(APP_TARGET_DIR) --all-targets -- -D warnings -D clippy::disallowed_methods
 
 # The zome crates are tested in their own invocation so their dependency graph
-# matches the wasm32 build's. `holochain`, reachable only through src-tauri and
-# sweettest, turns on `holochain_wasmer_common/error-as-host`, and cargo unifies
+# matches the wasm32 build's. `holochain`, reachable only through sweettest,
+# turns on `holochain_wasmer_common/error-as-host`, and cargo unifies
 # that across every crate in one invocation. It flips `wasm_error!("...")` from
 # `WasmErrorInner::Guest` to `Host`. That is the variant validation branches on
 # to tell a deterministic rejection from a fetch to retry, so sharing one build
@@ -225,6 +237,7 @@ unit-test:
 
 rust-unit: ci-prepare
 	cargo test --workspace --exclude sweettest --exclude rave_engine --exclude transactor_integrity --exclude transactor
+	cargo test $(APP_MANIFEST) --target-dir $(APP_TARGET_DIR)
 
 ci-test: unit-test rust-unit
 
