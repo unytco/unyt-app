@@ -27,7 +27,7 @@
   function show() {
     var style = document.createElement("style");
     style.textContent =
-      ".outdated-webview { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10000;" +
+      ".outdated-webview { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2147483647;" +
       " display: flex; flex-direction: column; align-items: center; justify-content: center;" +
       " padding: 24px; background-color: #4f4f5e; color: #d1d1d4; text-align: center;" +
       " font-family: -apple-system, BlinkMacSystemFont, Inter, system-ui, Roboto, sans-serif; }" +
