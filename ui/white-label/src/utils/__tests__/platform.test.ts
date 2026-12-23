@@ -171,7 +171,7 @@ describe("the system bars", () => {
     const set = Array.from({ length: style.length }, (_, i) => style.item(i));
     const css = readFileSync(join(__dirname, "../../styles/safe-area.css"), "utf8");
     const read = [...css.matchAll(/var\((--system-bar-[\w-]+)/g)].map(match => match[1]);
-    expect(set.filter(name => name.startsWith("--system-bar-")).sort()).toEqual(read.sort());
+    expect(new Set(set.filter(name => name.startsWith("--system-bar-")))).toEqual(new Set(read));
   });
 
   it("are logged as missing when MainActivity gives no heights", async () => {

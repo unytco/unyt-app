@@ -7,7 +7,7 @@
     if (!window.__unytBundleRan || !hasWhatTheBundleUses(window)) show();
   });
 
-  // What the built bundle calls or styles with that a WebView able to parse it can still lack.
+  // The APIs the bundle calls and the CSS its layout depends on, which a WebView that parses it can still lack.
   function hasWhatTheBundleUses(w) {
     return (
       typeof w.structuredClone === "function" &&
@@ -45,7 +45,9 @@
     message.textContent =
       "This phone's " +
       update.label() +
-      " is too old. Update it from Google Play, then open Unyt again.";
+      " is too old. Update it from Google Play, then open " +
+      update.app() +
+      " again.";
     var button = document.createElement("button");
     button.type = "button";
     button.setAttribute("data-testid", "unyt-outdated-webview-update");

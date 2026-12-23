@@ -72,11 +72,18 @@ describe.each([
     expect(notice?.textContent).toContain(fillCopy("file-saved", { file: "my-draft.json" }));
   });
 
-  it("says nothing when the save is cancelled, and clears what the last save said", async () => {
+  it("clears what the last save said while the next one asks where, and says nothing when it is cancelled", async () => {
     const el = await openWizard();
     await saveDraft(el, async () => ({ outcome: "saved", file_name: "my-draft.json" }));
 
-    expect(await saveDraft(el, async () => ({ outcome: "cancelled" }))).toBeNull();
+    let whileAsking: Element | null | undefined;
+    const notice = await saveDraft(el, async () => {
+      await el.updateComplete;
+      whileAsking = el.shadowRoot.querySelector('[data-testid="unyt-save-notice"]');
+      return { outcome: "cancelled" };
+    });
+    expect(whileAsking).toBeNull();
+    expect(notice).toBeNull();
   });
 
   it("asks for another folder when the file could not be written", async () => {

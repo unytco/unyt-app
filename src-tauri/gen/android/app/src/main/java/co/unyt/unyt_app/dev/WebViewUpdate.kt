@@ -17,6 +17,9 @@ class WebViewUpdate(private val activity: Activity) {
     provider?.applicationInfo?.loadLabel(activity.packageManager)?.toString() ?: "Android System WebView"
 
   @JavascriptInterface
+  fun app(): String = activity.applicationInfo.loadLabel(activity.packageManager).toString()
+
+  @JavascriptInterface
   fun open() {
     val id = provider?.packageName ?: "com.google.android.webview"
     activity.runOnUiThread {

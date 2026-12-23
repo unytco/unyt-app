@@ -50,47 +50,57 @@ function loadedPage(globals: Record<string, unknown>, runsBundle = false, lackin
   for (const [name, value] of Object.entries({ ...engine(lacking), ...globals })) {
     Object.defineProperty(window, name, { value, configurable: true });
   }
+  const errors: unknown[] = [];
+  window.addEventListener("error", event => errors.push((event as ErrorEvent).error));
   new Function("window", "document", script)(window, window.document);
   if (runsBundle) new Function("globalThis", bundleRan)(window);
   window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
   const notice = window.document.querySelector<HTMLElement>(
     '[data-testid="unyt-outdated-webview"]'
   );
-  return { window, notice };
+  return { window, notice, errors };
 }
 
-const android = () => ({ UnytWebViewUpdate: { open: vi.fn(), label: () => "Chrome" } });
+const android = () => ({
+  UnytWebViewUpdate: { open: vi.fn(), label: () => "Chrome", app: () => "Unyt Sandbox" },
+});
 
 describe("outdated-webview.js", () => {
-  it("on a page whose bundle never ran, says how to update the WebView it names, clear of the bars", () => {
-    const open = vi.fn();
+  it("on a page whose bundle never ran, covers the app with how to update the WebView it names, clear of the bars", () => {
+    const update = android().UnytWebViewUpdate;
     let insets = { top: 24, bottom: 48 };
     const { window, notice } = loadedPage({
-      UnytWebViewUpdate: { open, label: () => "Chrome" },
+      UnytWebViewUpdate: update,
       UnytSystemBars: { insets: () => JSON.stringify(insets) },
     });
 
     expect(notice!.textContent).toContain(
-      "This phone's Chrome is too old. Update it from Google Play, then open Unyt again."
+      "This phone's Chrome is too old. Update it from Google Play, then open Unyt Sandbox again."
     );
+    const { position, zIndex } = window.getComputedStyle(notice!);
+    expect({ position, zIndex }).toEqual({ position: "fixed", zIndex: "2147483647" });
     expect([notice!.style.paddingTop, notice!.style.paddingBottom]).toEqual(["48px", "72px"]);
     insets = { top: 0, bottom: 16 };
     window.dispatchEvent(new window.Event("unyt-system-bars"));
     expect([notice!.style.paddingTop, notice!.style.paddingBottom]).toEqual(["24px", "40px"]);
 
     notice!.querySelector<HTMLElement>('[data-testid="unyt-outdated-webview-update"]')!.click();
-    expect(open).toHaveBeenCalledOnce();
+    expect(update.open).toHaveBeenCalledOnce();
   });
 
   it.each(USED)("on a page whose bundle ran, shows it when the WebView lacks %s", lacking => {
     expect(loadedPage(android(), true, lacking).notice).not.toBeNull();
   });
 
-  it.each([
-    ["a page whose bundle ran", android(), true],
-    ["a page outside the Android app", {}, false],
-  ])("shows nothing on %s", (_page, globals, runsBundle) => {
-    expect(loadedPage(globals, runsBundle).notice).toBeNull();
+  it("shows nothing on a page whose bundle ran", () => {
+    expect(loadedPage(android(), true).notice).toBeNull();
+  });
+
+  it("leaves the page alone outside the Android app, even in a browser that lacks what the bundle uses", () => {
+    const { window, errors } = loadedPage({}, true, "structuredClone");
+
+    expect(window.document.querySelector("style")).toBeNull();
+    expect(errors).toEqual([]);
   });
 
   it("is ES5 syntax, which every WebView too old for the bundle parses", () => {
