@@ -31,7 +31,7 @@ To run one spec on a binary you already built, run this from this folder: `UNYT_
 
 - **Mock** (`make tauri-build-mock`, `VITE_MOCK_CONDUCTOR=1`) fakes only the final conductor round trip, so the UI is ready in seconds. **Real** (`make tauri-build-real`) boots the full embedded conductor.
 - Both write `target/debug/<mainBinaryName from src-tauri/tauri.conf.json>`, so a switch between mock and real always rebuilds. A spec fails fast on the wrong binary: `assertMockBuild` and `assertRealBuild` check `window.__UNYT_MOCK__`.
-- After a change to the frontend only, run `cargo clean -p unyt-app` before you rebuild. The make targets do it. An incremental relink does **not** embed the new frontend, and the symptom is a failing `assertMockBuild()`.
+- After a change to the frontend only, run `cargo clean --manifest-path src-tauri/Cargo.toml -p unyt-app` before you rebuild. The make targets do it. An incremental relink does **not** embed the new frontend, and the symptom is a failing `assertMockBuild()`.
 - Both builds use `tauri.test.conf.json`. It makes the one startup window `main`, with no splash, so WebKitWebDriver attaches to the real app and keeps its session.
 
 ## Mocked conductor mode

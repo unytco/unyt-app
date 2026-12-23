@@ -749,7 +749,7 @@ export async function assertMockBuild(): Promise<void> {
   if (!isMock) {
     throw new Error(
       "These specs require a VITE_MOCK_CONDUCTOR=1 build (window.__UNYT_MOCK__ never set). " +
-        "Rebuild with the mock flag + `cargo clean -p unyt-app`. See tauri-ui-tests/README.md § Mocked conductor mode.",
+        "Rebuild with the mock flag + `cargo clean --manifest-path src-tauri/Cargo.toml -p unyt-app`. See tauri-ui-tests/README.md § Mocked conductor mode.",
     );
   }
 }
