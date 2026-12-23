@@ -97,14 +97,14 @@ Rules for Smart Agreement code that runs in the DNA (exact string amounts, never
 1. Fork the repository and create a branch off `main` named for the change.
 2. Use [Conventional Commits](https://www.conventionalcommits.org/) for the pull request title (`fix:`, `feat:`, `docs:`, `test:`, `refactor:`, `chore:`); pull requests are squash-merged under that title.
 3. Add a line to the `## [Unreleased]` section of [CHANGELOG.md](./CHANGELOG.md) for anything a user would notice, under Fixed, Added or Changed, prefixed with the part it affects (`App:`, `UI:`, `DNA:`, `CLI:`). Leave out internal changes. `rave_engine` and `unyt_cli` keep their own changelogs in their crate folders.
-4. Before opening the pull request, run `cargo fmt`, `make ui-lint`, and the tests for the levels you touched.
+4. Before opening the pull request, run `make fmt`, `make ui-lint`, and the tests for the levels you touched.
 5. Fill in the pull request template: answer its **DNA hash** and **AI use** lines, and tick each checklist item once it is true.
 
 Review is a conversation: reviewers may push small fixes to your branch, and you are welcome to question their suggestions.
 
 ## Warnings and formatting
 
-Compiler and clippy warnings are not OK in shared code; CI denies them. Fix the warning. If you can't, a narrowly scoped `#[allow(...)]` with a comment saying why is the next step. Do not disable a lint globally. Rust is formatted with `cargo fmt`, and the UI with prettier through `make ui-lint`.
+Compiler and clippy warnings are not OK in shared code; CI denies them. Fix the warning. If you can't, a narrowly scoped `#[allow(...)]` with a comment saying why is the next step. Do not disable a lint globally. Rust is formatted with `make fmt`, and the UI with prettier through `make ui-lint`.
 
 ## CI changes
 

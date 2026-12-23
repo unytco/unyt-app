@@ -13,7 +13,7 @@
 
 ## Narrower runs
 
-- One crate: `cargo test -p <crate>`. The zome crates need `--features transactor_integrity/test-utils`.
+- One crate: `cargo test -p <crate>`. The zome crates need `--features transactor_integrity/test-utils`. The app is a workspace of its own: `cargo test --manifest-path src-tauri/Cargo.toml`.
 - Sweettest: `make test-full` or `make test-zero` runs one arc mode, and the full one also runs the tests that take no arc mode. `make test-shard ARC=full SHARD=1` runs one of the four shards CI splits an arc into. `make test-debug TEST=<substring>` adds backtraces and debug logs.
 - One Vitest file: `cd ui/white-label && npx vitest run <path>`. Watch mode: `cd ui/white-label && yarn test:watch`.
 - Tauri UI: one tier, one scenario or one spec, as [`tauri-ui-tests/README.md`](tauri-ui-tests/README.md) says.
