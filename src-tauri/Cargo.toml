@@ -32,7 +32,6 @@ holochain = { version = "=0.7.3", default-features = false, features = [
   "encryption",
   "wasmer-sys-cranelift",
 ] }
-holochain_client = { version = "=0.9.3" }
 holochain_nonce = "=0.7.3"
 # The `SerializedBytes` derive names this crate.
 holochain_serialized_bytes = "0.0.57"
