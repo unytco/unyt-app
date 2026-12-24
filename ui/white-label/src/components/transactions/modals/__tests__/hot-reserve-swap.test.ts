@@ -71,7 +71,10 @@ async function open(props: object = {}): Promise<any> {
 }
 
 const byTestid = (el: any, id: string) => el.shadowRoot.querySelector(`[data-testid="${id}"]`);
-const warning = (el: any) => byTestid(el, "unyt-swap-warning");
+const warning = (el: any) =>
+  el.shadowRoot.querySelector(
+    '[data-testid="unyt-swap-warning"], [data-testid="unyt-swap-continue"]'
+  );
 const form = (el: any) => byTestid(el, "unyt-swap-form");
 const amountInput = (el: any) => byTestid(el, "unyt-swap-amount");
 
