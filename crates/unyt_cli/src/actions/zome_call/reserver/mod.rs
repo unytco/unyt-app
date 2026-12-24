@@ -485,6 +485,7 @@ fn oldest_first(mut commitments: Vec<Pending>) -> Vec<Pending> {
             .cmp(&b.committed_at)
             .then_with(|| a.id.cmp(&b.id))
     });
+    commitments.dedup_by(|a, b| a.id == b.id);
     commitments
 }
 
@@ -630,7 +631,7 @@ async fn work_through(
     waiting: &BTreeSet<ActionHashB64>,
     commitments: &[Pending],
 ) -> Result<()> {
-    let chain = read_chain(calls, units, unlowered.as_ref(), commitments, window.now).await?;
+    let chain = read_chain(calls, unlowered.as_ref(), commitments, window.now).await?;
     let reserved = cited_by_runs(&chain);
     let answered: BTreeSet<ActionHashB64> = chain.iter().filter_map(answered_commitment).collect();
     let accepted: Unlowered = chain
@@ -685,7 +686,6 @@ async fn work_through(
 
 async fn read_chain(
     calls: &impl Calls,
-    units: &ReserveUnits,
     unlowered: Option<&Unlowered>,
     commitments: &[Pending],
     now: Timestamp,
@@ -695,10 +695,8 @@ async fn read_chain(
         Some(unlowered) => {
             let oldest = commitments
                 .iter()
-                .filter(|commitment| {
-                    Swap::of(units, &commitment.amount).is_some() && commitment.committed_at < now
-                })
                 .map(|commitment| commitment.committed_at)
+                .filter(|committed_at| *committed_at < now)
                 .chain(unlowered.values().copied())
                 .min();
             match oldest {
@@ -1367,13 +1365,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_commitment_that_is_not_the_reserve_swap_is_rejected_and_nothing_else() {
+    async fn a_commitment_that_is_not_the_reserve_swap_is_rejected_once_and_nothing_else() {
         let swap_in_only = "The HOT reserver takes only a commitment paying an amount of unit 1 for the same amount of unit 0";
-        let calls = Recorded::on(vec![]);
         let unequal = || vec![commitment(1, 10, vec![(1, "-5"), (0, "6")])];
+        let calls = Recorded::on(chain(&[]));
         assert_eq!(worked(&calls, unequal()).await, called(1, &["reject"]));
-        assert!(calls.asked.take().is_empty());
         assert_eq!(calls.notes.take(), vec![swap_in_only]);
+        let rejected = Recorded::on(vec![page(vec![rejecting(&unequal()[0], 60)], 0, true)]);
+        assert!(worked(&rejected, unequal()).await.is_empty());
         let swapped_out = Recorded::on(chain(&[]));
         assert_eq!(
             worked(&swapped_out, vec![swapping_out(1, 10, "5")]).await,
@@ -1383,6 +1382,7 @@ mod tests {
 
         let list = ApprovedList::default();
         for swap_outs in [SwapOuts::Waiting, holding(&list, "100")] {
+            let calls = Recorded::on(chain(&[]));
             worked_on(&swap_outs, THREE_HOURS, &calls, unequal()).await;
             assert_eq!(
                 calls.notes.take(),
@@ -1773,9 +1773,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn commitments_are_answered_oldest_first() {
+    async fn commitments_are_answered_once_each_oldest_first() {
+        let listed_twice = vec![swap(2, 20), swap(1, 10), swap(2, 20), swap(1, 10)];
         assert_eq!(
-            worked(&Recorded::on(chain(&[2])), vec![swap(2, 20), swap(1, 10)]).await,
+            worked(&Recorded::on(chain(&[2])), listed_twice).await,
             [called(1, &["reserve", "accept"]), called(2, &["accept"])].concat()
         );
     }
