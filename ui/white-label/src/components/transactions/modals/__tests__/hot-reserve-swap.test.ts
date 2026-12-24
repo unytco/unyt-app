@@ -70,12 +70,13 @@ async function open(props: object = {}): Promise<any> {
   return el;
 }
 
-const warning = (el: any) => el.shadowRoot.querySelector(".modal-notice, .swap-warning-footer");
-const form = (el: any) => el.shadowRoot.querySelector(".swap-sections");
-const amountInput = (el: any) => el.shadowRoot.querySelector(".swap-section.debit sl-input");
+const byTestid = (el: any, id: string) => el.shadowRoot.querySelector(`[data-testid="${id}"]`);
+const warning = (el: any) => byTestid(el, "unyt-swap-warning");
+const form = (el: any) => byTestid(el, "unyt-swap-form");
+const amountInput = (el: any) => byTestid(el, "unyt-swap-amount");
 
 async function continueToSwap(el: any) {
-  el.shadowRoot.querySelector(".swap-warning-footer sl-button").click();
+  byTestid(el, "unyt-swap-continue").click();
   await settle(el);
 }
 
@@ -95,7 +96,7 @@ describe("hot-reserve-swap", () => {
     el._debitAmount = "10";
     await el.handleSubmit(new Event("submit"));
     await settle(el);
-    expect(el.shadowRoot.querySelector(".success-message")).not.toBeNull();
+    expect(byTestid(el, "unyt-swap-sent")).not.toBeNull();
 
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await settle(el);
@@ -121,9 +122,7 @@ describe("hot-reserve-swap", () => {
     await continueToSwap(el);
     el.swap = { reserver: NEXT_RESERVER, units: HOT_FOR_HF };
     await el.updateComplete;
-    const shown = el.shadowRoot
-      .querySelector(".swap-rate-description")
-      .textContent.replace(/\s+/g, " ");
+    const shown = byTestid(el, "unyt-swap-rate").textContent.replace(/\s+/g, " ");
     el._debitAmount = "10";
 
     await el.handleSubmit(new Event("submit"));
@@ -140,7 +139,7 @@ describe("hot-reserve-swap", () => {
 
     await el.handleSubmit(new Event("submit"));
 
-    expect(el.shadowRoot.querySelector(".unavailable-message")?.textContent).toContain(
+    expect(byTestid(el, "unyt-swap-unavailable").textContent).toContain(
       "Swap is not currently activated"
     );
     expect(warning(el)).toBeNull();
@@ -154,7 +153,7 @@ describe("hot-reserve-swap", () => {
     swap = { reserver: RESERVER, units: { debit_unit_index, credit_unit_index } };
     const el = await open();
 
-    expect(el.shadowRoot.querySelector(".unavailable-message")?.textContent).toContain(message);
+    expect(byTestid(el, "unyt-swap-unavailable").textContent).toContain(message);
     expect(warning(el)).toBeNull();
   });
 
@@ -214,7 +213,6 @@ describe("hot-reserve-swap", () => {
 });
 
 describe("hot-reserve-swap from HF to HOT", () => {
-  const byTestid = (el: any, id: string) => el.shadowRoot.querySelector(`[data-testid="${id}"]`);
   const shown = (el: any) => el.shadowRoot.textContent.replace(/\s+/g, " ");
 
   async function openOut(exit: unknown): Promise<any> {

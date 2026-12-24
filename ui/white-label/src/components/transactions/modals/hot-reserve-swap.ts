@@ -584,7 +584,7 @@ export class HotReserveSwap extends LiveLitElement {
                     </div>
                   `
                 : html`
-                    <div class="swap-sections">
+                    <div class="swap-sections" data-testid="unyt-swap-form">
                       <div class="swap-section debit">
                         <div class="swap-section-header">
                           <div class="swap-section-title debit">
@@ -602,6 +602,7 @@ export class HotReserveSwap extends LiveLitElement {
                         </div>
                         <div class="swap-row">
                           <sl-input
+                            data-testid="unyt-swap-amount"
                             type="number"
                             inputmode="decimal"
                             min="0"
@@ -636,7 +637,7 @@ export class HotReserveSwap extends LiveLitElement {
                         </div>
                       </div>
                     </div>
-                    <div class="swap-rate-description">
+                    <div class="swap-rate-description" data-testid="unyt-swap-rate">
                       <sl-icon library="material" name="info"></sl-icon>
                       Swapping ${debitSymbol} for ${creditSymbol} at 1:1 rate with the HOT Reserve
                       ${truncateHash(this.swap!.reserver)}
@@ -650,6 +651,7 @@ export class HotReserveSwap extends LiveLitElement {
                   <sl-button
                     variant="primary"
                     class="maintain-capitalization"
+                    data-testid="unyt-swap-continue"
                     @click=${this._acknowledgeWarning}
                   >
                     Okay, got it!
