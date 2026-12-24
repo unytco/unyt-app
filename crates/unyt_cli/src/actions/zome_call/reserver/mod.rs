@@ -17,7 +17,7 @@ use rave_engine::types::entries::{
     SmartAgreementExt, EXECUTED_TIMESTAMP_TOLERANCE,
 };
 use rave_engine::types::{
-    AcceptInput, Actionable, History, Ledger, Pagination, RejectInput, Transaction,
+    AcceptInput, Actionable, History, Ledger, Pagination, RejectHash, RejectInput, Transaction,
     TransactionDetails, UnitMap, ZomeFnInput,
 };
 use serde::de::IgnoredAny;
@@ -59,7 +59,6 @@ type Unlowered = BTreeMap<ActionHashB64, Timestamp>;
 
 const NOT_NOW: &str = "The HOT Reserve could not take this swap now.";
 
-/// The version `--hot-exit-list` names, read each pass until one read succeeds.
 struct HotExitList {
     version: ActionHash,
     list: Option<ApprovedList>,
@@ -394,23 +393,32 @@ async fn chain_back_to(calls: &impl Calls, since: Option<Timestamp>) -> Result<V
     }
 }
 
-fn accepted_swap_out(
-    units: &ReserveUnits,
-    item: &Transaction,
-) -> Option<(ActionHashB64, Timestamp)> {
+fn accepted_commitment(item: &Transaction) -> Option<&Transaction> {
     let TransactionDetails::Accept { .. } = item.details else {
         return None;
     };
     item.history
         .iter()
-        .find_map(|answered| match answered.details {
-            TransactionDetails::Commitment { .. }
-                if units.swaps_out(&answered.amount).is_some() =>
-            {
-                Some((answered.id.clone(), answered.timestamp))
-            }
-            _ => None,
-        })
+        .find(|answered| matches!(answered.details, TransactionDetails::Commitment { .. }))
+}
+
+fn accepted_swap_out(
+    units: &ReserveUnits,
+    item: &Transaction,
+) -> Option<(ActionHashB64, Timestamp)> {
+    accepted_commitment(item)
+        .filter(|commitment| units.swaps_out(&commitment.amount).is_some())
+        .map(|commitment| (commitment.id.clone(), commitment.timestamp))
+}
+
+fn answered_commitment(item: &Transaction) -> Option<ActionHashB64> {
+    match &item.details {
+        TransactionDetails::Reject {
+            rejected_hash: RejectHash::Commitment(commitment),
+            ..
+        } => Some(commitment.clone().into()),
+        _ => accepted_commitment(item).map(|commitment| commitment.id.clone()),
+    }
 }
 
 /// A run for the global lane cites no lane definition: the global definition
@@ -622,10 +630,24 @@ async fn work_through(
     waiting: &BTreeSet<ActionHashB64>,
     commitments: &[Pending],
 ) -> Result<()> {
-    let (reserved, unlowered) =
-        read_chain(calls, units, unlowered, waiting, commitments, window.now).await?;
-    lower(calls, unlowered, waiting).await;
-    for commitment in commitments {
+    let chain = read_chain(calls, units, unlowered.as_ref(), commitments, window.now).await?;
+    let reserved = cited_by_runs(&chain);
+    let answered: BTreeSet<ActionHashB64> = chain.iter().filter_map(answered_commitment).collect();
+    let accepted: Unlowered = chain
+        .iter()
+        .filter_map(|item| accepted_swap_out(units, item))
+        .collect();
+    let unlowered = unlowered.get_or_insert_with(|| accepted.clone());
+    unlowered.retain(|id, _| {
+        !reserved.contains(id) && (accepted.contains_key(id) || waiting.contains(id))
+    });
+    lower(calls, unlowered, &accepted).await;
+    // The DNA lets a sender list its commitment more than once, and an answer
+    // removes one listing.
+    for commitment in commitments
+        .iter()
+        .filter(|commitment| !answered.contains(&commitment.id))
+    {
         let id = &commitment.id;
         let done = match step(commitment, units, swap_outs, &reserved, window) {
             Step::Reject(note) => calls
@@ -661,19 +683,15 @@ async fn work_through(
     Ok(())
 }
 
-/// Answers the commitments runs name, and `unlowered`, built from a whole chain
-/// read on the first pass, less those commitments and any that no longer wait
-/// with no accept on the chain.
-async fn read_chain<'u>(
+async fn read_chain(
     calls: &impl Calls,
     units: &ReserveUnits,
-    unlowered: &'u mut Option<Unlowered>,
-    waiting: &BTreeSet<ActionHashB64>,
+    unlowered: Option<&Unlowered>,
     commitments: &[Pending],
     now: Timestamp,
-) -> Result<(BTreeSet<ActionHashB64>, &'u mut Unlowered)> {
-    let chain = match unlowered {
-        None => chain_back_to(calls, None).await?,
+) -> Result<Vec<Transaction>> {
+    match unlowered {
+        None => chain_back_to(calls, None).await,
         Some(unlowered) => {
             let oldest = commitments
                 .iter()
@@ -684,27 +702,17 @@ async fn read_chain<'u>(
                 .chain(unlowered.values().copied())
                 .min();
             match oldest {
-                Some(since) => chain_back_to(calls, Some(since)).await?,
-                None => Vec::new(),
+                Some(since) => chain_back_to(calls, Some(since)).await,
+                None => Ok(Vec::new()),
             }
         }
-    };
-    let accepted: Unlowered = chain
-        .iter()
-        .filter_map(|item| accepted_swap_out(units, item))
-        .collect();
-    let unlowered = unlowered.get_or_insert_with(|| accepted.clone());
-    let reserved = cited_by_runs(&chain);
-    unlowered.retain(|id, _| {
-        !reserved.contains(id) && (accepted.contains_key(id) || waiting.contains(id))
-    });
-    Ok((reserved, unlowered))
+    }
 }
 
-async fn lower(calls: &impl Calls, unlowered: &mut Unlowered, waiting: &BTreeSet<ActionHashB64>) {
+async fn lower(calls: &impl Calls, unlowered: &mut Unlowered, accepted: &Unlowered) {
     let mut oldest_first: Vec<(Timestamp, ActionHashB64)> = unlowered
         .iter()
-        .filter(|(id, _)| !waiting.contains(*id))
+        .filter(|(id, _)| accepted.contains_key(*id))
         .map(|(id, at)| (*at, id.clone()))
         .collect();
     oldest_first.sort();
@@ -1195,6 +1203,7 @@ mod tests {
             ))
         }
         async fn author_chain(&self, commitment: &ActionHashB64) -> Result<Vec<Counted>> {
+            self.made("author_chain", commitment)?;
             self.author_chains
                 .get(commitment)
                 .cloned()
@@ -1457,8 +1466,8 @@ mod tests {
             )
             .await,
             [
-                called(1, &["accept", "reserve"]),
-                called(2, &["reject"]),
+                called(1, &["author_chain", "accept", "reserve"]),
+                called(2, &["author_chain", "reject"]),
                 called(3, &["reject"])
             ]
             .concat()
@@ -1508,14 +1517,16 @@ mod tests {
 
         let list = listing_50();
         let calls = Recorded::on(chain(&[])).authoring(2, collecting("1"));
-        assert!(worked_on(
-            &holding(&list, "100"),
-            THREE_HOURS,
-            &calls,
-            vec![swapping_out(1, 10, "1"), swapping_out(2, 100, "1")]
-        )
-        .await
-        .is_empty());
+        assert_eq!(
+            worked_on(
+                &holding(&list, "100"),
+                THREE_HOURS,
+                &calls,
+                vec![swapping_out(1, 10, "1"), swapping_out(2, 100, "1")]
+            )
+            .await,
+            called(1, &["author_chain"])
+        );
         assert_eq!(
             swap_out_answer(
                 &calls,
@@ -1539,20 +1550,30 @@ mod tests {
                 .failing(calls)
         };
         let mut unlowered = Unlowered::default();
-        let (first, second) = (swapping_out(1, 10, "1"), swapping_out(2, 20, "1"));
-        let timing_out = failing(&[]).timing_out(&["accept"]);
-        assert_eq!(
-            swap_out_answer(&timing_out, &list, "100", &first, &mut unlowered).await,
-            "left: accepting: Websocket error: Timeout"
-        );
+        let timing_out = failing(&[])
+            .timing_out(&["accept"])
+            .authoring(6, collecting("1"));
+        for timed_out in [swapping_out(1, 10, "1"), swapping_out(6, 60, "1")] {
+            assert_eq!(
+                swap_out_answer(&timing_out, &list, "100", &timed_out, &mut unlowered).await,
+                "left: accepting: Websocket error: Timeout"
+            );
+        }
         let reserve_failing = failing(&["reserve"]).authoring(2, collecting("1"));
         assert_eq!(
-            swap_out_answer(&reserve_failing, &list, "100", &second, &mut unlowered).await,
+            swap_out_answer(
+                &reserve_failing,
+                &list,
+                "100",
+                &swapping_out(2, 20, "1"),
+                &mut unlowered
+            )
+            .await,
             "accepted; its reserve is left for the next pass: reserve failed"
         );
         assert_eq!(
             reserve_failing.calls.take(),
-            called(2, &["accept", "reserve"])
+            called(2, &["author_chain", "accept", "reserve"])
         );
         let refused = failing(&["accept"]).authoring(3, collecting("1"));
         assert_eq!(
@@ -1566,7 +1587,10 @@ mod tests {
             .await,
             "rejected: its accept is invalid: accept failed"
         );
-        assert_eq!(refused.calls.take(), called(3, &["accept", "reject"]));
+        assert_eq!(
+            refused.calls.take(),
+            called(3, &["author_chain", "accept", "reject"])
+        );
         assert_eq!(refused.notes.take(), vec![NOT_NOW]);
         let accepted_earlier = failing(&["accept", "reject"])
             .authoring(4, collecting("1"))
@@ -1585,7 +1609,7 @@ mod tests {
         );
         assert_eq!(
             accepted_earlier.calls.take(),
-            called(4, &["accept", "reject", "waits"])
+            called(4, &["author_chain", "accept", "reject", "waits"])
         );
         let over_hot = failing(&["reject"]).accepted_earlier();
         assert_eq!(
@@ -1627,20 +1651,22 @@ mod tests {
             pages
         };
         let (calls, unlowered) = pass(
-            Recorded::on(accepting_and(&[2, 4, 5], &[])).failing(&["reserve"]),
+            Recorded::on(accepting_and(&[1, 2, 4, 5], &[])).failing(&["reserve"]),
             unlowered,
         )
         .await;
         assert_eq!(
             calls,
             [
+                called(1, &["reserve"]),
                 called(2, &["reserve"]),
                 called(4, &["reserve"]),
                 called(5, &["reserve"])
             ]
             .concat()
         );
-        let (calls, unlowered) = pass(Recorded::on(accepting_and(&[4, 5], &[2])), unlowered).await;
+        let (calls, unlowered) =
+            pass(Recorded::on(accepting_and(&[4, 5], &[1, 2])), unlowered).await;
         assert_eq!(
             calls,
             [called(4, &["reserve"]), called(5, &["reserve"])].concat()
@@ -1666,34 +1692,55 @@ mod tests {
         }
     }
 
+    fn rejecting(commitment: &Pending, micros: i64) -> Transaction {
+        Transaction {
+            details: TransactionDetails::Reject {
+                rejected_hash: RejectHash::Commitment(commitment.id.clone().into()),
+                payload: Payload::None,
+                ledger: Ledger::empty(),
+            },
+            ..accepting(commitment, micros)
+        }
+    }
+
     #[tokio::test]
-    async fn the_first_pass_reads_the_whole_chain_and_lowers_each_accepted_swap_out_no_run_names() {
-        let (unlowered, lowered, swapped_in) = (
+    async fn the_first_pass_reads_the_whole_chain_lowers_each_accepted_swap_out_no_run_names_and_decides_no_commitment_it_shows_answered_while_still_listed(
+    ) {
+        let (unlowered, lowered, swapped_in, rejected) = (
             swapping_out(1, 10, "1"),
             swapping_out(2, 20, "1"),
             swap(3, 30),
+            swapping_out(4, 35, "1"),
         );
         let calls = Recorded::on(vec![
             page(
                 vec![
                     run_of(hash(39), Some(lowered.id.clone()), 60),
                     accepting(&lowered, 50),
+                    rejecting(&rejected, 45),
                     accepting(&swapped_in, 40),
                 ],
                 30,
                 false,
             ),
             page(vec![accepting(&unlowered, 15)], 0, true),
-        ]);
+        ])
+        .authoring(1, collecting("1"))
+        .authoring(4, collecting("1"));
+        let listed = [unlowered, swapped_in, rejected];
+        let list = listing_50();
         let mut kept = None;
         work_through(
             &calls,
             &hot_for_hf(),
             &Window::at(at(100), THREE_HOURS).unwrap(),
-            &SwapOuts::Off,
+            &holding(&list, "100"),
             &mut kept,
-            &BTreeSet::new(),
-            &[],
+            &listed
+                .iter()
+                .map(|commitment| commitment.id.clone())
+                .collect(),
+            &oldest_first(listed.to_vec()),
         )
         .await
         .expect("the chain reads");
