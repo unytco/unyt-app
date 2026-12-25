@@ -2421,6 +2421,12 @@
           "markdownDescription": "Enables the get_runtime_status command without any pre-configured scope."
         },
         {
+          "description": "Enables the hot_exit_allowance command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hot-exit-allowance",
+          "markdownDescription": "Enables the hot_exit_allowance command without any pre-configured scope."
+        },
+        {
           "description": "Enables the install_network_app command without any pre-configured scope.",
           "type": "string",
           "const": "allow-install-network-app",
@@ -2617,6 +2623,12 @@
           "type": "string",
           "const": "deny-get-runtime-status",
           "markdownDescription": "Denies the get_runtime_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hot_exit_allowance command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hot-exit-allowance",
+          "markdownDescription": "Denies the hot_exit_allowance command without any pre-configured scope."
         },
         {
           "description": "Denies the install_network_app command without any pre-configured scope.",

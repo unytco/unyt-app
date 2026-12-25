@@ -856,7 +856,9 @@ async fn base_unit_of(agent: &UnytAgent) -> Result<String> {
 /// The HOT reserver the production definition names reserves a swap through the
 /// global lane's adjustment, then accepts it: its HF credit is the HOT it
 /// reserved. Each commitment reserves once, and a commitment that is not the
-/// swap of HOT for the same amount of HF reserves nothing.
+/// swap of HOT for the same amount of HF reserves nothing. A swap of HF back for
+/// HOT is accepted, then reserved, which lowers the total by what it pays, and
+/// one that would take the total below zero is refused.
 async fn run_hot_reserve(test_env: &TestEnv, lane_definition_id: ActionHash) -> Result<()> {
     let customer = &test_env.agents[4];
     let reserver = &test_env.agents[5];
@@ -963,12 +965,33 @@ async fn run_hot_reserve(test_env: &TestEnv, lane_definition_id: ActionHash) -> 
     );
 
     // Paid out of that HF, so the customer can afford the other direction.
-    let wrong_direction = commit(vec![(1, "2"), (0, "-2")]).await?.result;
+    let swap_out = commit(vec![(1, "2"), (0, "-2")]).await?.result;
+    let special_agent = &test_env.agents[0];
+    special_agent
+        .initiate_credit_check(vec![lane_definition_id.clone()])
+        .await?;
+    let larger_swap_out = special_agent
+        .create_commitment(CommitmentInput {
+            counterparty: reserver.pubkey.clone().into(),
+            amount: UnitMap::from(vec![(1, "4"), (0, "-4")]),
+            note: None,
+            lane_definitions: vec![lane_definition_id.clone()],
+        })
+        .await?
+        .result;
     test_env.await_consistency().await?;
+
+    reserver.create_accept(&swap_out).await?;
+    reserve(&swap_out).await?;
+    assert_eq!(
+        base_unit_of(reserver).await?,
+        "3",
+        "the reserver's HF credit loses what the accepted swap out pays"
+    );
     assert_refused(
-        reserve(&wrong_direction).await,
-        "does not pay an amount of unit 1",
-        "a commitment paying HF for HOT",
+        reserve(&larger_swap_out).await,
+        "The total holds 3 of unit 0, less than the 4",
+        "a swap out taking the total below zero",
     );
 
     Ok(())

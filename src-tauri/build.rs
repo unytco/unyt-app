@@ -61,6 +61,7 @@ fn main() {
         "get_joining_service_url",
         "sign_reconnect_timestamp",
         "sign_voucher_request",
+        "hot_exit_allowance",
         "install_network_app",
         "list_installed_apps",
         "uninstall_network_app",

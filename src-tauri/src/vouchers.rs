@@ -7,7 +7,7 @@ use holochain::conductor::api::{AppInfo, CellInfo};
 use holochain::prelude::{AppStatus, CellId};
 use serde::{Deserialize, Serialize};
 use tauri::WebviewWindow;
-use tauri_plugin_holochain::HolochainExt;
+use tauri_plugin_holochain::{HolochainExt, Runtime};
 
 /// The voucher service refuses a timestamp more than 5 minutes from its own clock.
 const VOUCHER_TIMESTAMP_TOLERANCE: TimeDelta = TimeDelta::seconds(300);
@@ -110,10 +110,10 @@ fn alliance_cell_id(app: &AppInfo) -> Option<CellId> {
     }
 }
 
-/// The cell whose agent may sign a voucher request for `requested`: a Unyt network, the one the
-/// calling window has open, enabled, with a provisioned `alliance` cell. Each item of `apps` is
+/// The cell of `requested` a window may act as: a Unyt network, the one the calling window has
+/// open, enabled, with a provisioned `alliance` cell. Each item of `apps` is
 /// `(installed_app_id, is_enabled, alliance cell)`; `open` is the app the window is bound to.
-fn signing_cell<'a>(
+fn open_network_cell<'a>(
     apps: impl IntoIterator<Item = (&'a str, bool, Option<CellId>)>,
     requested: &str,
     open: Option<&str>,
@@ -136,6 +136,28 @@ fn signing_cell<'a>(
     alliance.ok_or_else(|| format!("The network {requested} has no provisioned alliance cell"))
 }
 
+pub(crate) async fn window_network(
+    webview: &WebviewWindow,
+    installed_app_id: &str,
+) -> Result<(Runtime, CellId), String> {
+    let holochain = webview.holochain().map_err(|e| format!("{e:?}"))?;
+    let open = holochain.bound_app(webview.label());
+    let runtime = holochain.runtime();
+    let apps = runtime.list_apps().await.map_err(|e| format!("{e:?}"))?;
+    let cell_id = open_network_cell(
+        apps.iter().map(|app| {
+            (
+                app.installed_app_id.as_str(),
+                matches!(app.status, AppStatus::Enabled),
+                alliance_cell_id(app),
+            )
+        }),
+        installed_app_id,
+        open.as_deref(),
+    )?;
+    Ok((runtime, cell_id))
+}
+
 /// Sign a voucher service request with the agent key of the network `installed_app_id`, which
 /// must be the network the calling window has open.
 #[tauri::command]
@@ -156,22 +178,7 @@ pub async fn sign_voucher_request(
         });
     }
 
-    let holochain = webview.holochain().map_err(|e| format!("{e:?}"))?;
-    let open = holochain.bound_app(webview.label());
-    let runtime = holochain.runtime();
-    let apps = runtime.list_apps().await.map_err(|e| format!("{e:?}"))?;
-    let cell_id = signing_cell(
-        apps.iter().map(|app| {
-            (
-                app.installed_app_id.as_str(),
-                matches!(app.status, AppStatus::Enabled),
-                alliance_cell_id(app),
-            )
-        }),
-        &installed_app_id,
-        open.as_deref(),
-    )?;
-
+    let (runtime, cell_id) = window_network(&webview, &installed_app_id).await?;
     let agent_key = format!("{}", cell_id.agent_pubkey());
     let dna_hash = format!("{}", cell_id.dna_hash());
     let signature = runtime
@@ -191,7 +198,7 @@ pub async fn sign_voucher_request(
 
 #[cfg(test)]
 mod tests {
-    use super::{signing_cell, VoucherRequest};
+    use super::{open_network_cell, VoucherRequest};
     use crate::consts::APP_ID_PREFIX;
     use chrono::{DateTime, TimeDelta, Utc};
     use holochain::prelude::{AgentPubKey, CellId, DnaHash};
@@ -321,14 +328,14 @@ mod tests {
             (other.as_str(), true, Some(cell(2))),
             (open.as_str(), true, Some(cell(1))),
         ];
-        assert_eq!(signing_cell(apps, &open, Some(&open)), Ok(cell(1)));
+        assert_eq!(open_network_cell(apps, &open, Some(&open)), Ok(cell(1)));
     }
 
     #[test]
     fn refuses_an_app_that_is_not_a_unyt_network() {
         let apps = [("some-other-app", true, Some(cell(1)))];
         assert_eq!(
-            signing_cell(apps, "some-other-app", Some("some-other-app")),
+            open_network_cell(apps, "some-other-app", Some("some-other-app")),
             Err("some-other-app is not a Unyt network".to_string())
         );
     }
@@ -342,11 +349,11 @@ mod tests {
             (other.as_str(), true, Some(cell(2))),
         ];
         assert_eq!(
-            signing_cell(apps.clone(), &other, Some(&open)),
+            open_network_cell(apps.clone(), &other, Some(&open)),
             Err(format!("{other} is not the network this window has open"))
         );
         assert_eq!(
-            signing_cell(apps, &open, None),
+            open_network_cell(apps, &open, None),
             Err(format!("{open} is not the network this window has open"))
         );
     }
@@ -357,7 +364,7 @@ mod tests {
         let other = ours("other");
         let apps = [(other.as_str(), true, Some(cell(2)))];
         assert_eq!(
-            signing_cell(apps, &open, Some(&open)),
+            open_network_cell(apps, &open, Some(&open)),
             Err(format!("No network {open} is installed"))
         );
     }
@@ -367,7 +374,7 @@ mod tests {
         let open = ours("holofuel");
         let apps = [(open.as_str(), false, Some(cell(1)))];
         assert_eq!(
-            signing_cell(apps, &open, Some(&open)),
+            open_network_cell(apps, &open, Some(&open)),
             Err(format!("The network {open} is not enabled"))
         );
     }
@@ -377,7 +384,7 @@ mod tests {
         let open = ours("holofuel");
         let apps = [(open.as_str(), true, None)];
         assert_eq!(
-            signing_cell(apps, &open, Some(&open)),
+            open_network_cell(apps, &open, Some(&open)),
             Err(format!(
                 "The network {open} has no provisioned alliance cell"
             ))

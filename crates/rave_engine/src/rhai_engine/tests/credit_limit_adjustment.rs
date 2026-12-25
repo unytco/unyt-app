@@ -28,6 +28,7 @@ struct Run {
     debit: &'static str,
     credit: &'static str,
     window: Option<&'static str>,
+    opening: Option<Value>,
     executed_at: i64,
 }
 
@@ -41,6 +42,7 @@ impl Run {
             debit: "2",
             credit: "0",
             window: Some("10800"),
+            opening: None,
             executed_at: RUN_AT,
         }
     }
@@ -80,6 +82,9 @@ impl Run {
         }
         if let Some(window) = self.window {
             inputs["reserve_window_seconds"] = json!({ "data": window });
+        }
+        if let Some(opening) = &self.opening {
+            inputs["opening_credit_limit"] = json!({ "data": opening });
         }
         let proofs: Vec<Value> = self.proofs.iter().map(|p| json!({ "data": [p] })).collect();
         json!({
@@ -155,6 +160,45 @@ fn bridge_refuses_a_proof_of_another_method_and_a_commitment() {
     }
 }
 
+#[test]
+fn only_a_first_run_starts_from_the_executors_opening_total() {
+    set_hdk(MockHdkT::new());
+    let deposit = || {
+        let mut run = Run::bridge(vec![proof("deposit", "3")]);
+        run.opening = Some(json!({
+            agent(BOB).to_string(): { "0": "7", "1": "2" },
+            agent(CAROL).to_string(): { "0": "100" },
+        }));
+        run
+    };
+    for template in TEMPLATES {
+        assert_eq!(
+            credit_limit(deposit().on(template)),
+            json!({ "0": "7", "1": "5" }),
+            "{template}"
+        );
+        let carried = previously(&another_commitment(), json!({ "1": "4" }));
+        assert_eq!(
+            credit_limit(deposit().after(carried).on(template)),
+            json!({ "1": "7" }),
+            "{template}"
+        );
+        let migrated = json!({ "output": { "credit_limit": { "1": "4" } } });
+        assert_eq!(
+            credit_limit(deposit().after(migrated).on(template)),
+            json!({ "1": "7" }),
+            "{template}"
+        );
+        let mut unopened = deposit();
+        unopened.opening = Some(json!({ agent(CAROL).to_string(): { "0": "100" } }));
+        assert_eq!(
+            credit_limit(unopened.on(template)),
+            json!({ "1": "3" }),
+            "{template}"
+        );
+    }
+}
+
 /// Alice's commitment to Bob paying `amount`, and the top of Bob's chain: a run
 /// of the agreement citing another commitment.
 fn reserving_from(amount: Vec<(u32, &str)>) -> (Victim, ActionHash) {
@@ -171,7 +215,7 @@ fn reserving_from(amount: Vec<(u32, &str)>) -> (Victim, ActionHash) {
 }
 
 #[test]
-fn reserve_adds_what_the_commitment_pays_to_the_credit_unit() {
+fn reserve_adds_what_a_swap_in_pays_to_the_credit_unit() {
     let (victim, top) = reserving_from(vec![(2, "-5"), (0, "5")]);
     for template in TEMPLATES {
         let first = Run::reserve(&victim.commitment).on(template);
@@ -257,16 +301,20 @@ fn reserve_refuses_a_commitment_to_another_agent_or_not_dated_inside_the_window_
 }
 
 #[test]
-fn reserve_refuses_any_amount_but_the_swap_of_its_two_units() {
+fn reserve_refuses_any_amount_but_a_swap_of_its_two_units() {
     let names_others = "does not name exactly units 2 and 0";
     let pays_unlike = "does not pay an amount of unit 2 for the same amount of unit 0";
+    let out_names_others = "does not name exactly units 0 and 2";
+    let out_pays_unlike = "does not pay an amount of unit 0 for the same amount of unit 2";
     for (amount, refusal) in [
         (vec![(2, "-5"), (0, "5"), (3, "-1")], names_others),
         (vec![(2, "-5")], names_others),
         (vec![(3, "-5"), (0, "5")], names_others),
         (vec![(2, "-5"), (0, "6")], pays_unlike),
-        (vec![(2, "5"), (0, "-5")], pays_unlike),
-        (vec![(2, "0"), (0, "0")], pays_unlike),
+        (vec![(0, "-5"), (2, "5"), (3, "-1")], out_names_others),
+        (vec![(0, "-5")], out_names_others),
+        (vec![(0, "-5"), (2, "6")], out_pays_unlike),
+        (vec![(2, "0"), (0, "0")], out_pays_unlike),
     ] {
         let (victim, _) = reserving_from(amount.clone());
         for template in TEMPLATES {
@@ -372,6 +420,44 @@ fn a_reserve_with_no_whole_number_of_seconds_for_its_window_is_refused_and_a_bri
     }
 }
 
+/// No window and no walk: a later run naming the same swap out, long after it,
+/// lowers the total again.
+#[test]
+fn reserve_takes_what_a_swap_out_pays_from_the_credit_unit_and_never_below_zero() {
+    let victim = victim_at(SWAP, UnitMap::from(vec![(0, "-3"), (2, "3")]));
+    let mut bob = counterparty(BOB);
+    let lowered = ran(&mut bob, SWAP + 10, &reserving(), Some(&victim.commitment));
+    serve(&victim, vec![bob], |_| {});
+    let reserve = |total: Value| {
+        Run::reserve(&victim.commitment)
+            .after(previously(&lowered, total))
+            .at(SWAP + 2 * WINDOW)
+    };
+    for template in TEMPLATES {
+        assert_eq!(
+            credit_limit(reserve(json!({ "0": "5", "1": "4" })).on(template)),
+            json!({ "0": "2", "1": "4" }),
+            "{template}"
+        );
+        assert_eq!(
+            credit_limit(reserve(json!({ "0": "3" })).on(template)),
+            json!({ "0": "0" }),
+            "{template}"
+        );
+        assert_judges_invalid(
+            reserve(json!({ "0": "2.999999" })).on(template),
+            &format!(
+                "The total holds 2.999999 of unit 0, less than the 3 the commitment {} pays",
+                victim.commitment
+            ),
+        );
+        assert_judges_invalid(
+            Run::reserve(&victim.commitment).on(template),
+            "The total holds 0 of unit 0",
+        );
+    }
+}
+
 /// A swap leaves two runs on the executor's chain: the reserve, and the
 /// credit check its accept runs.
 fn swapped(bob: &mut TestChain, ms: i64, seed: u32) -> ActionHash {
@@ -431,8 +517,12 @@ fn a_run_naming_no_known_method_is_refused() {
             "runtime_input_signature.json",
         ))
         .expect("the signature parses");
-        let reserving = Run::reserve(&another_commitment());
+        let mut reserving = Run::reserve(&another_commitment());
         assert_eq!(validate_rave_inputs(&signature, &reserving.input()), Ok(()));
+        reserving.opening = Some(json!({ agent(BOB).to_string(): { "0": "5" } }));
+        assert_eq!(validate_rave_inputs(&signature, &reserving.input()), Ok(()));
+        reserving.opening = Some(json!({ agent(BOB).to_string(): "5" }));
+        assert!(validate_rave_inputs(&signature, &reserving.input()).is_err());
         let mut unnamed = Run::bridge(vec![]);
         unnamed.method = None;
         let refused = validate_rave_inputs(&signature, &unnamed.input())

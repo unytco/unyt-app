@@ -2,9 +2,10 @@ pub mod actions;
 use actions::zome_call::global::{Definition, WindowEnd};
 use anyhow::Context;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use holochain_types::dna::AgentPubKeyB64;
+use holochain_types::dna::{ActionHashB64, AgentPubKeyB64};
 use holochain_types::prelude::Timestamp;
 use std::str::FromStr;
+use zfuel::fuel::ZFuel;
 pub mod library;
 pub mod predecessor_agreements;
 
@@ -169,6 +170,13 @@ pub enum ProgenitorCommand {
         #[command(subcommand)]
         cmd: UnitsCmd,
     },
+    /// Read and edit the HOT exit list: the agreement versions whose runs pay
+    /// the HF an agent can swap back for HOT. Run on the progenitor's node.
+    #[command(name = "hot-exit")]
+    HotExit {
+        #[command(subcommand)]
+        cmd: HotExitCmd,
+    },
     /// Stand up the HoloFuel network (setup.md).
     #[command(name = "holofuel")]
     Holofuel {
@@ -255,6 +263,42 @@ pub enum GlobalCmd {
         agent: AgentPubKeyB64,
         #[command(flatten)]
         window: DefinitionWindow,
+    },
+    /// Publish the shipped global credit limit adjustment, with the reserver's
+    /// total opening at `--opening-total`, and write the newest
+    /// GlobalDefinition back naming it.
+    #[command(name = "set-adjustment")]
+    SetAdjustment {
+        /// The HF the reserver's total opens at: its HF limit, unit 0 of
+        /// `zome_call credit_limit` on its node.
+        #[arg(long, value_name = "HF", value_parser = hf_amount)]
+        opening_total: String,
+        #[command(flatten)]
+        window: DefinitionWindow,
+    },
+}
+
+fn hf_amount(typed: &str) -> Result<String, String> {
+    ZFuel::from_str(typed)
+        .map(|_| typed.to_string())
+        .map_err(|e| format!("not an amount: {e:?}"))
+}
+
+#[derive(Debug, Subcommand)]
+pub enum HotExitCmd {
+    /// Print the newest list as JSON.
+    List,
+    /// Add an agreement version, and print the list it leaves.
+    Add {
+        /// The agreement version, as its base64 action hash.
+        #[arg(long, value_parser = ActionHashB64::from_str)]
+        agreement: ActionHashB64,
+    },
+    /// Remove an agreement version, and print the list it leaves.
+    Remove {
+        /// The agreement version, as its base64 action hash.
+        #[arg(long, value_parser = ActionHashB64::from_str)]
+        agreement: ActionHashB64,
     },
 }
 
@@ -468,7 +512,7 @@ pub enum ZomeCommand {
 
     #[command(
         name = "reserver",
-        about = "Run as the lane's reserver: reserve each swap commitment sent to this agent through the lane's credit limit adjustment, then accept it. Reject any commitment that is not the swap, and any swap not reserved within the adjustment's reserve_window_seconds"
+        about = "Run as the lane's reserver: reserve each swap commitment sent to this agent through the lane's credit limit adjustment, then accept it. Reject any commitment that is not the swap, and any swap not reserved within the adjustment's reserve_window_seconds. With a HOT exit list, accept each swap out that its sender's allowance covers, then reserve it to lower the total"
     )]
     Reserver {
         #[arg(
@@ -476,6 +520,14 @@ pub enum ZomeCommand {
             help = "Run as a daemon: re-evaluate every N seconds after the previous tick completes. If omitted, runs once and exits."
         )]
         run_interval_sec: Option<u64>,
+        #[arg(
+            long,
+            env = "HOT_EXIT_LIST",
+            value_name = "ACTION_HASH",
+            value_parser = ActionHashB64::from_str,
+            help = "The HOT exit list version whose agreements' runs pay what a sender can swap out. Without it, a swap out is rejected as any other commitment that is not the swap."
+        )]
+        hot_exit_list: Option<ActionHashB64>,
     },
 
     #[command(
@@ -932,23 +984,30 @@ mod tests {
     }
 
     #[test]
-    fn the_reserver_runs_once_or_every_interval() {
-        let interval = |args: &[&str]| match Cli::try_parse_from(args).unwrap().cmd {
+    fn the_reserver_runs_once_or_every_interval_on_the_hot_exit_list_it_is_given() {
+        let parsed = |args: &[&str]| match Cli::try_parse_from(args).unwrap().cmd {
             Command::ZomeCommand {
-                cmd: ZomeCommand::Reserver { run_interval_sec },
-            } => run_interval_sec,
+                cmd:
+                    ZomeCommand::Reserver {
+                        run_interval_sec,
+                        hot_exit_list,
+                    },
+            } => (run_interval_sec, hot_exit_list),
             other => panic!("parsed as {other:?}"),
         };
-        assert_eq!(interval(&["unyt_cli", "zome_call", "reserver"]), None);
+        assert_eq!(parsed(&["unyt_cli", "zome_call", "reserver"]), (None, None));
+        let list = ActionHashB64::from(holochain_types::dna::ActionHash::from_raw_32(vec![2; 32]));
         assert_eq!(
-            interval(&[
+            parsed(&[
                 "unyt_cli",
                 "zome_call",
                 "reserver",
                 "--run-interval-sec",
-                "30"
+                "30",
+                "--hot-exit-list",
+                &list.to_string(),
             ]),
-            Some(30)
+            (Some(30), Some(list))
         );
     }
 
@@ -1017,6 +1076,13 @@ mod tests {
                             assert_eq!(agent.to_string(), RECOVERY_AGENT);
                             window.end()
                         }
+                        GlobalCmd::SetAdjustment {
+                            opening_total,
+                            window,
+                        } => {
+                            assert_eq!(opening_total, "1000.50");
+                            window.end()
+                        }
                         other => panic!("expected a definition write, got {other:?}"),
                     },
                     other => panic!("expected a global command, got {other:?}"),
@@ -1028,6 +1094,7 @@ mod tests {
         for command in [
             &["set-migration", "--file", "f"][..],
             &["set-recovery", "--agent", RECOVERY_AGENT],
+            &["set-adjustment", "--opening-total", "1000.50"],
         ] {
             let with = |end: &[&str]| end_of(&[command, end].concat());
             assert_eq!(with(&[]).unwrap(), WindowEnd::KeepLength, "{command:?}");
@@ -1056,5 +1123,39 @@ mod tests {
         }
         assert!(end_of(&["set-recovery"]).is_err());
         assert!(end_of(&["set-recovery", "--agent", "uhCAknotakey"]).is_err());
+        assert!(end_of(&["set-adjustment"]).is_err());
+        assert!(end_of(&["set-adjustment", "--opening-total", "lots"]).is_err());
+    }
+
+    #[test]
+    fn hot_exit_lists_or_adds_or_removes_one_agreement_version() {
+        let agreement =
+            ActionHashB64::from(holochain_types::dna::ActionHash::from_raw_32(vec![1; 32]));
+        let parsed = |args: &[&str]| {
+            Cli::try_parse_from(["unyt_cli", "progenitor", "hot-exit"].iter().chain(args)).map(
+                |cli| match cli.cmd {
+                    Command::Progenitor {
+                        cmd: ProgenitorCommand::HotExit { cmd },
+                    } => cmd,
+                    other => panic!("expected a hot-exit command, got {other:?}"),
+                },
+            )
+        };
+        assert!(matches!(parsed(&["list"]).unwrap(), HotExitCmd::List));
+        let typed = agreement.to_string();
+        for name in ["add", "remove"] {
+            match (name, parsed(&[name, "--agreement", &typed]).unwrap()) {
+                ("add", HotExitCmd::Add { agreement: read })
+                | ("remove", HotExitCmd::Remove { agreement: read }) => {
+                    assert_eq!(read, agreement)
+                }
+                (_, other) => panic!("{name} parsed as {other:?}"),
+            }
+            assert!(parsed(&[name]).is_err(), "{name}");
+            assert!(
+                parsed(&[name, "--agreement", "uhCkknotahash"]).is_err(),
+                "{name}"
+            );
+        }
     }
 }

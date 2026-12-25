@@ -116,6 +116,7 @@ export const BACKEND_COMMANDS = {
   GET_JOINING_SERVICE_URL: "get_joining_service_url",
   SIGN_RECONNECT_TIMESTAMP: "sign_reconnect_timestamp",
   SIGN_VOUCHER_REQUEST: "sign_voucher_request",
+  HOT_EXIT_ALLOWANCE: "hot_exit_allowance",
   INSTALL_NETWORK_APP: "install_network_app",
   RETRY_NETWORK_SETUP: "retry_network_setup",
   LIST_INSTALLED_APPS: "list_installed_apps",

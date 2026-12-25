@@ -17,6 +17,7 @@
     "allow-get-joining-service-url",
     "allow-sign-reconnect-timestamp",
     "allow-sign-voucher-request",
+    "allow-hot-exit-allowance",
     "allow-install-network-app",
     "allow-list-installed-apps",
     "allow-uninstall-network-app",
