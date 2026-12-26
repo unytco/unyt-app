@@ -23,8 +23,8 @@ pub fn move_task_to_back(webview: tauri::Webview) -> Result<(), String> {
 /// the picker when that name was taken. `None` when the provider names none or the query fails.
 pub fn display_name(uri: &str) -> Option<String> {
     let android = ndk_context::android_context();
-    // SAFETY: tauri-plugin-holochain's JNI_OnLoad set the VM and a global reference to the
-    // Application, and both live as long as the process.
+    // SAFETY: tao's onCreate set the VM and a global reference to the Application before the
+    // app's main ran, and both live as long as the process.
     let vm = unsafe { JavaVM::from_raw(android.vm().cast()) };
     let application = unsafe { JObject::from_raw(android.context().cast()) };
     let name = vm.and_then(|vm| {

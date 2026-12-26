@@ -8,10 +8,6 @@ rustflags = ["--cfg", "getrandom_backend=\"custom\"", "-C", "link-arg=--import-u
 [env]
 CONST_RANDOM_SEED = { value = "unyt", force = true }
 
-# tauri-build 2.6 links the VC runtime statically only with this set, and the tauri CLI
-# does not set it. It can go at tauri-build 2.7, which reads build.windows.staticVCRuntime.
-STATIC_VCRUNTIME = "true"
-
 # src-tauri is a workspace of its own. A relative path here is from the repo root, so the app
 # builds into the root target/ too, where the Makefile's tauri recipes and tauri-ui-tests find it.
 [build]

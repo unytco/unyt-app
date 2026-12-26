@@ -16,14 +16,16 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [build-dependencies]
-tauri-build = { version = "2.4.0", default-features = false, features = [] }
+tauri-build = { version = "~2.7.6", default-features = false, features = [] }
 json-patch = "3"
 serde_json = "1"
 base64 = "0.22"
 minisign-verify = "0.2"
 
 [dependencies]
-tauri = { version = "2.11", features = [] }
+# Tauri stays on 2.12: tauri-plugin-holochain declares webkit2gtk 2, Tauri 2.13 needs
+# webkit2gtk 3, and cargo links one copy.
+tauri = { version = "~2.12.7", features = [] }
 # Pins the production feature floor for the holochain crate that `tauri-plugin-holochain`
 # pulls in transitively: `encryption` and `wasmer-sys-cranelift` hold whatever
 # features runtime-tauri asks for. `sweettest` is deliberately absent: it is test
@@ -41,7 +43,7 @@ zfuel = "0.9.1"
 # The runtime-tauri input in flake.nix names the revision whose Rust toolchain built
 # dnas/alliance/build-hashes, so it can differ from this one. A git revision because no
 # release of the plugin builds with holochain 0.7.2 or later.
-tauri-plugin-holochain = { git = "https://github.com/holochain/runtime-tauri", rev = "c8979651fee4ddc6406708cc28d263cab34c8a6e" }
+tauri-plugin-holochain = { git = "https://github.com/holochain/runtime-tauri", rev = "80c27fbf72851d9cdc0e4714f1bd4f4b20f20e75" }
 
 # service_providers_utils = { git = "https://github.com/darksoil-studio/service-providers", branch = "main-0.6" }
 # push_notifications_service_trait = { git = "https://github.com/darksoil-studio/push-notifications-service", branch = "main-0.6" }
@@ -51,15 +53,15 @@ tauri-plugin-holochain = { git = "https://github.com/holochain/runtime-tauri", r
 
 image = "0.25"
 
-tauri-plugin-notification = "2.4"
-tauri-plugin-dialog = "~2.6.0"
+tauri-plugin-notification = "2.8.1"
+tauri-plugin-dialog = "2.8.4"
 # Opens the Android content URIs the dialog returns. No capability lists an fs permission.
-tauri-plugin-fs = "~2.5.0"
-tauri-plugin-http = "2.3"
-tauri-plugin-shell = "2.3"
-tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-tauri-plugin-deep-link = "2"
-tauri-plugin-log = "~2.8.0"
+tauri-plugin-fs = "2.7.1"
+tauri-plugin-http = "2.9.0"
+tauri-plugin-shell = "2.6.0"
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
+tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-log = "2.10.2"
 
 opener = { version = "0.7", features = ["reveal"] }
 log = "0.4"
@@ -109,23 +111,19 @@ os_info = "3"
 sysinfo = "0.34"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-tauri-plugin-barcode-scanner = "2.4"
+tauri-plugin-barcode-scanner = "2.5.3"
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
-# Not used directly: holds every Tauri crate on the 2.11 line, since each 2.12 one needs
-# tauri-utils 2.10. Tauri 2.12's tao initializes ndk_context when the activity is created,
-# after tauri-plugin-holochain's JNI_OnLoad already has, and a second init aborts.
-tauri-utils = { version = "~2.9", default-features = false }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # Minor pinned: updater.rs configures the plugin's reqwest client, which a minor release may change.
-tauri-plugin-updater = "~2.12.0"
+tauri-plugin-updater = "~2.14.1"
 minisign-verify = "0.2"
 semver = { version = "1.0", features = ["serde"] }
 
 [dev-dependencies]
-tauri = { version = "2.11", features = ["test"] }
+tauri = { version = "~2.12.7", features = ["test"] }
 # Tests build keystores with the runtime's own lair spawn and hc-auth key mint.
 holochain_keystore = "=0.7.3"
 hex = "0.4"
