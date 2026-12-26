@@ -131,10 +131,6 @@ pub fn restart<R: Runtime>(app: &AppHandle<R>) -> ! {
 #[allow(clippy::disallowed_methods)]
 fn restart_now<R: Runtime>(app: &AppHandle<R>) -> ! {
     app.cleanup_before_exit();
-    // `process::restart` exits without the exit event on which the single-instance plugin
-    // releases its lock, and a new process that finds the lock held quits.
-    #[cfg(desktop)]
-    tauri_plugin_single_instance::destroy(app);
     tauri::process::restart(&app.env())
 }
 

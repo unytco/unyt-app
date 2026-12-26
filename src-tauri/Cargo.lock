@@ -11129,7 +11129,7 @@ dependencies = [
  "json-patch 3.0.1",
  "lair_keystore",
  "log",
- "minisign-verify 0.2.5",
+ "minisign-verify 0.3.2",
  "ndk-context",
  "opener",
  "os_info",
