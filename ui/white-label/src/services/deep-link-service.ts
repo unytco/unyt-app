@@ -1,5 +1,6 @@
 import { decodeHashFromBase64, encodeHashToBase64 } from "@holochain/client";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Signal } from "@tnesh-stack/signals";
 import type { TradePrefill } from "../components/transactions/modals/propose-transfer";
 import type { PayRequestPrefill } from "../components/transactions/modals/transfer-credits";
@@ -9,7 +10,6 @@ import type { Transaction } from "../types/transactions";
 import { agreementsMenu } from "../utils/agreements-menu";
 import { newestVersion } from "../utils/agreement-versions";
 import { isTauriContext } from "../utils/conts";
-import { listenFromPageStart } from "../utils/page-start-ipc";
 import { isTimeoutError } from "../utils/formatters";
 import { showToast } from "../utils/toast";
 import { connectionService } from "./client/connection-service";
@@ -96,7 +96,7 @@ export class DeepLinkService {
     this.started = true;
     if (!isTauriContext()) return;
     try {
-      await listenFromPageStart(LINKS_WAITING, () => void this.take());
+      await listen(LINKS_WAITING, () => void this.take());
     } catch (e) {
       console.error("[DeepLink] Could not listen for links:", e);
     }

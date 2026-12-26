@@ -1,7 +1,7 @@
 import { AppWebsocket } from "@holochain/client";
 import { Signal } from "@tnesh-stack/signals";
 import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
-import type { UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isTauriContext } from "../../utils/conts";
 import {
   appTransportSocket,
@@ -13,7 +13,6 @@ import { bootService } from "./boot-service";
 import { UnytStore } from "./signal-store/store";
 import { RUNTIME_STATUS } from "../../types/runtime";
 import { fireAndForget } from "../../utils/fire-and-forget";
-import { listenFromPageStart } from "../../utils/page-start-ipc";
 
 const VIEW_MODE_KEY = "unyt-view-mode";
 const ACTIVE_APP_KEY = "unyt-active-app-id";
@@ -95,8 +94,7 @@ export class SessionManagerService {
   private histories = new Map<string, ZomeCallHistoryEntry[]>();
 
   private _pageHideHandler: (() => void) | null = null;
-  // tauri-plugin-holochain registers its own rebound listener at document start, which Tauri
-  // can refuse on Android. This one is retried and also does that listener's job.
+  // Not the plugin's `holochain-rebound` DOM event: a rebind waits until this one listens.
   private _reboundListener: Promise<UnlistenFn | null> = Promise.resolve(null);
   private _lastReboundEventSeq = 0;
 
@@ -136,9 +134,7 @@ export class SessionManagerService {
   }
 
   private _listenForRebounds(): Promise<UnlistenFn | null> {
-    return listenFromPageStart<ReboundEvent>(REBOUND_EVENT, e =>
-      this._onReboundEvent(e.payload)
-    ).catch(e => {
+    return listen<ReboundEvent>(REBOUND_EVENT, e => this._onReboundEvent(e.payload)).catch(e => {
       console.error("[SessionManager] Not listening for network switches:", e);
       return null;
     });

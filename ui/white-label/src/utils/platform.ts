@@ -1,6 +1,5 @@
 import { Channel, invoke, PluginListener } from "@tauri-apps/api/core";
 import type { SaveOutcome } from "../types/runtime";
-import { callFromPageStart } from "./page-start-ipc";
 import { isTauriContext } from "./conts";
 
 /** The app's launch-values plugin sets `__unytPlatform` before the page's scripts run. */
@@ -56,12 +55,9 @@ async function listenForBackPresses(): Promise<void> {
       .catch(error => console.error("back button:", error));
   }
   // Not `onBackButtonPress`: its addPluginListener answers any failure by calling
-  // `registerListener`, which core:app does not allow, and that hides the refusal to retry.
+  // `registerListener`, which core:app does not allow, and that refusal hides the real error.
   const handler = new Channel(handleBackPress);
-  await callFromPageStart(
-    () => invoke("plugin:app|register_listener", { event: "back-button", handler }),
-    "the back button listener"
-  );
+  await invoke("plugin:app|register_listener", { event: "back-button", handler });
   sessionStorage.setItem(BACK_LISTENER_KEY, String(handler.id));
 }
 

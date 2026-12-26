@@ -129,17 +129,6 @@ describe("an Android back press", () => {
     );
   });
 
-  it("is listened for again when Tauri refused it before the page started", async () => {
-    mockInvoke.mockRejectedValueOnce(
-      'app.register_listener not allowed on window "main", webview "main", URL: about:blank'
-    );
-
-    await platform("android");
-
-    await vi.waitFor(() => expect(sessionStorage.getItem(LISTENER_KEY)).toBe("42"));
-    expect(backListenerRegistrations()).toHaveLength(2);
-  });
-
   it("is not listened for off Android", async () => {
     await platform("linux");
     expect(backListenerRegistrations()).toHaveLength(0);
