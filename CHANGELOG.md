@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - App: **On Android, the app no longer stops on a white screen at startup.**
 - UI: **On Android, tapping a network always opens it, even right after the app starts.**
 - App: **On Android, a phone with an outdated WebView shows how to update it.**
+- App: **On Android, changing the font size no longer starts the open screen over.**
 
 ### Added
 

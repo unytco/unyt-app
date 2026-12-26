@@ -363,12 +363,15 @@ mod tests {
         assert_eq!(dev.updater_pubkey, "");
     }
 
+    fn read(path: &str) -> String {
+        let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/android");
+        std::fs::read_to_string(project.join(path)).unwrap()
+    }
+
     #[test]
     fn the_android_project_is_the_app_tauri_conf_names() {
         let conf = parse(CONFIG);
         let package = conf["identifier"].as_str().unwrap().replace('-', "_");
-        let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/android");
-        let read = |path: &str| std::fs::read_to_string(project.join(path)).unwrap();
 
         let gradle = read("app/build.gradle.kts");
         assert!(gradle.contains(&format!("namespace = \"{package}\"")));
@@ -384,6 +387,45 @@ mod tests {
                 .as_str()
                 .unwrap()
         )));
+    }
+
+    #[test]
+    fn the_android_activity_handles_every_configuration_change_but_density() {
+        let manifest = read("app/src/main/AndroidManifest.xml");
+        let handled: std::collections::BTreeSet<&str> = manifest
+            .split_once("android:configChanges=\"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(flags, _)| flags.split('|').collect())
+            .expect("the activity declares android:configChanges");
+
+        // Every android:configChanges flag of compileSdk 36 except density and resourcesUnused.
+        // resourcesUnused stops every relaunch, the density one too.
+        let every = [
+            "mcc",
+            "mnc",
+            "locale",
+            "touchscreen",
+            "keyboard",
+            "keyboardHidden",
+            "navigation",
+            "orientation",
+            "screenLayout",
+            "uiMode",
+            "screenSize",
+            "smallestScreenSize",
+            "layoutDirection",
+            "colorMode",
+            "grammaticalGender",
+            "fontScale",
+            "fontWeightAdjustment",
+            "assetsPaths",
+        ];
+        let relaunching: Vec<_> = every.iter().filter(|f| !handled.contains(*f)).collect();
+        assert!(
+            relaunching.is_empty(),
+            "these changes relaunch the activity: {relaunching:?}"
+        );
+        assert!(!handled.contains("density") && !handled.contains("resourcesUnused"));
     }
 
     #[test]
