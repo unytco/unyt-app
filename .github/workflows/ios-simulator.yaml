@@ -58,8 +58,9 @@ jobs:
           git -C "$src" checkout --detach "$rev"
           git -C "$src" fetch origin 0fbad06e760507f5b73a537f53c912397b54f0c7
           git -C "$src" cherry-pick --no-commit FETCH_HEAD
+          mkdir -p "$CARGO_HOME"
           printf '[patch."https://github.com/holochain/runtime-tauri"]\ntauri-plugin-holochain = { path = "%s" }\n' \
-            "$src/crates/tauri-plugin-holochain" >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+            "$src/crates/tauri-plugin-holochain" >> "$CARGO_HOME/config.toml"
 
       - name: Check an iOS build runs wasm on wasmi, with no JIT
         # An iPhone refuses a JIT and the Simulator does not, so only this keeps cranelift out.
