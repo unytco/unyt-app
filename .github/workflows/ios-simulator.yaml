@@ -1,0 +1,109 @@
+name: "iOS: Simulator"
+
+# Builds the app for the iOS Simulator, zero arc as every iOS build is, and passes once it boots
+# there to its first screen with the conductor running. Draft PRs run it too.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - src-tauri/**
+      - ui/white-label/**
+      - smart_agreement_library
+      - package.json
+      - yarn.lock
+      - Makefile
+      - scripts/ios-sim-boot.sh
+      - scripts/keep-file.sh
+      - .github/workflows/ios-simulator.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  boot:
+    name: "iOS: Simulator boot"
+    runs-on: macos-15
+    # No cargo cache: the iOS target dir would crowd the Rust jobs' caches out of GitHub's
+    # 10 GB. A cold build is most of the run.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install Rust toolchain
+        # The pin rust.yaml and the nix dev shell use.
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.99.0
+          targets: aarch64-apple-ios-sim
+
+      - name: Build on runtime-tauri main with holochain/runtime-tauri#58 applied
+        # Without #58 the runtime refuses the iOS data root, whose socket path is too long, and
+        # every launch aborts. This step comes out once #58 merges.
+        run: |
+          src="$RUNNER_TEMP/runtime-tauri"
+          rev=$(sed -n 's/^tauri-plugin-holochain = .* rev = "\([0-9a-f]*\)".*/\1/p' src-tauri/Cargo.toml)
+          git clone --filter=blob:none --no-checkout https://github.com/holochain/runtime-tauri "$src"
+          git -C "$src" checkout --detach "$rev"
+          git -C "$src" fetch origin 0fbad06e760507f5b73a537f53c912397b54f0c7
+          git -C "$src" cherry-pick --no-commit FETCH_HEAD
+          printf '[patch."https://github.com/holochain/runtime-tauri"]\ntauri-plugin-holochain = { path = "%s" }\n' \
+            "$src/crates/tauri-plugin-holochain" >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+
+      - name: Check an iOS build runs wasm on wasmi, with no JIT
+        # An iPhone refuses a JIT and the Simulator does not, so only this keeps cranelift out.
+        run: |
+          tree=$(cargo tree --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios-sim -e normal)
+          grep -qF "wasmi v" <<<"$tree"
+          ! grep -F wasmer-compiler-cranelift <<<"$tree"
+
+      - name: Generate the Xcode project
+        id: xcode-project
+        if: hashFiles('src-tauri/gen/apple/project.yml') == ''
+        run: |
+          make install
+          yarn tauri ios init --ci
+          perl -0pi -e 's/(\n      - sdk: WebKit.framework\n)/$1      - sdk: Network.framework\n      - sdk: SystemConfiguration.framework\n      - sdk: libresolv.tbd\n/ or die "no WebKit.framework line"' src-tauri/gen/apple/project.yml
+          xcodegen generate --spec src-tauri/gen/apple/project.yml
+          cp src-tauri/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+
+      - name: Build the app for the Simulator
+        # Open mode, so the run registers nothing with a hosted service.
+        env:
+          UNYT_JOINING_SERVICE_URL: ""
+          VITE_MIGRATION_SERVICE_URL: ""
+        run: make build-ios-sim
+
+      - name: Upload the Xcode project
+        # After the build, which rewrites its Info.plist and the pbxproj settings it syncs.
+        if: always() && steps.xcode-project.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-xcode-project
+          path: |
+            src-tauri/gen/apple
+            !src-tauri/gen/apple/build
+            !src-tauri/gen/apple/Externals
+          include-hidden-files: true
+
+      - name: Boot it to its first screen
+        run: make test-ios-sim IOS_SIM_OUT="$RUNNER_TEMP/ios-sim"
+
+      - name: Upload the screenshot and the app's logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-simulator
+          path: ${{ runner.temp }}/ios-sim/
+          if-no-files-found: ignore
