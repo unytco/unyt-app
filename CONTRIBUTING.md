@@ -71,9 +71,11 @@ Run these from the repo root in the dev shell. [TESTING.md](./TESTING.md) says w
 | Sweettest | `make test` (slow) | Linux, WSL2 | On a maintainer's approval |
 | Tauri UI | `make tauri-test` | Linux, WSL2 | On a maintainer's approval |
 | Real-app smoke | `make tauri-test-smoke` | Linux, WSL2 | Not in CI |
+| iOS Simulator boot | `UNYT_JOINING_SERVICE_URL= make build-ios-sim test-ios-sim` | macOS with Xcode | Every pull request that changes the app or the UI, drafts included |
 
 The Tauri levels need `tauri-driver`, installed once with `cargo install tauri-driver --locked`.
 They open the app on your display. Without one, run them under Xvfb: `xvfb-run -a make tauri-test`.
+The iOS build boots only on runtime-tauri with holochain/runtime-tauri#58 applied, which CI applies until it merges.
 
 - Every pull request to `main` that is out of draft runs formatting, clippy, the DNA hash check and the three unit levels. A level whose inputs the change does not touch passes without running.
 - Once a maintainer approves the pull request, sweettest and the Tauri UI tests run. Each approval of a new commit runs them again, and `main` runs them weekly and requires them before a merge.

@@ -10,6 +10,7 @@
 | Sweettest | Whole DNA flows on real ephemeral conductors, in full arc and zero arc. The final word on backend behavior. | `sweettest/tests/` |
 | Tauri UI | The real built app driven through `tauri-driver` with the conductor mocked: every flow inside the app. Not backend correctness. | `tauri-ui-tests/specs/mocked-*.test.ts`, `tauri-ui-tests/specs/*-quickstart.test.ts` |
 | Real-app smoke | Its own specs, driven the same way on a real conductor: the app boots, onboards, creates a network and sends an outside link to the browser. Not journeys inside the app. | The specs `test:smoke` lists in `tauri-ui-tests/package.json` |
+| iOS Simulator boot | The app built for the iOS Simulator boots there, zero arc, to its first screen with the conductor running. Nothing after that screen. | `scripts/ios-sim-boot.sh` |
 
 ## Narrower runs
 
