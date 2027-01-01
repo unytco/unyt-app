@@ -27,13 +27,9 @@ minisign-verify = "0.3"
 # webkit2gtk 3, and cargo links one copy.
 tauri = { version = "~2.12.7", features = [] }
 # Pins the production feature floor for the holochain crate that `tauri-plugin-holochain`
-# pulls in transitively: `encryption` and `wasmer-sys-cranelift` hold whatever
-# features runtime-tauri asks for. `sweettest` is deliberately absent: it is test
-# scaffolding and must never reach the shipped binary.
-holochain = { version = "=0.7.3", default-features = false, features = [
-  "encryption",
-  "wasmer-sys-cranelift",
-] }
+# pulls in transitively, whatever features runtime-tauri asks for. `sweettest` is
+# deliberately absent: it is test scaffolding and must never reach the shipped binary.
+holochain = { version = "=0.7.3", default-features = false, features = ["encryption"] }
 holochain_nonce = "=0.7.3"
 # The `SerializedBytes` derive names this crate.
 holochain_serialized_bytes = "0.0.57"
@@ -109,6 +105,10 @@ env_logger = "0.11"
 # System info for log file headers
 os_info = "3"
 sysinfo = "0.34"
+
+# iOS forbids a JIT, so there runtime-tauri runs wasm on the wasmi interpreter.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+holochain = { version = "=0.7.3", default-features = false, features = ["wasmer-sys-cranelift"] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2.5.3"
