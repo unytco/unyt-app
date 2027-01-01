@@ -1,20 +1,21 @@
 use super::Transactor;
 use anyhow::{anyhow, Result};
-use holochain_types::dna::ActionHash;
+use holochain_types::dna::{ActionHash, AgentPubKey};
 use holochain_types::prelude::{Action, Record, SignedActionHashed};
 use rave_engine::reserve::Counted;
 use rave_engine::types::entries::DeclaredEntryType;
 use rave_engine::types::{Commitment, PaymentSource, Receipt, Reclaim, Reject, RejectHash, RAVE};
 use std::fmt::Debug;
 
-/// What the allowance counts below `commitment` on its author's chain, read
-/// down to the first action.
+/// The author of `commitment`, and what the allowance counts below it on that
+/// author's chain, read down to the first action.
 pub(super) async fn counted_below(
     agent: &impl Transactor,
     commitment: &ActionHash,
-) -> Result<Vec<Counted>> {
+) -> Result<(AgentPubKey, Vec<Counted>)> {
+    let committed = action(agent, commitment).await?;
     let mut counted = Vec::new();
-    let mut below = action(agent, commitment).await?.prev_action().cloned();
+    let mut below = committed.prev_action().cloned();
     while let Some(hash) = below {
         let action = action(agent, &hash).await?;
         if let Some(found) = count(agent, hash, &action).await? {
@@ -22,7 +23,7 @@ pub(super) async fn counted_below(
         }
         below = action.prev_action().cloned();
     }
-    Ok(counted)
+    Ok((committed.author().clone(), counted))
 }
 
 async fn action(agent: &impl Transactor, hash: &ActionHash) -> Result<Action> {
@@ -63,6 +64,7 @@ async fn count(
         let run: RAVE = entry(agent, &run.into()).await?;
         return Ok(Some(Counted::RunReceipt {
             agreement: run.smart_agreement,
+            funders: receipt.counterparty,
             amount: receipt.receipt_amount,
         }));
     }
@@ -160,7 +162,7 @@ pub(super) mod tests {
                 Entry::try_from(Receipt {
                     source,
                     receipt_amount: UnitMap::from(vec![(0, hf)]),
-                    counterparty: vec![],
+                    counterparty: vec![agent(2).into()],
                     payload: Payload::None,
                     ledger: Ledger::empty(),
                     timestamp: at(2),
@@ -246,20 +248,24 @@ pub(super) mod tests {
 
         assert_eq!(
             counted_below(&reads, &deciding).await.unwrap(),
-            vec![
-                Counted::Reclaim {
-                    commitment: rejected.clone()
-                },
-                Counted::Commitment {
-                    id: rejected.clone(),
-                    counterparty: reserver(),
-                    amount: UnitMap::from(vec![(0, "-1"), (1, "1")]),
-                },
-                Counted::RunReceipt {
-                    agreement: hash(50),
-                    amount: UnitMap::from(vec![(0, "4")]),
-                },
-            ]
+            (
+                agent(1).into(),
+                vec![
+                    Counted::Reclaim {
+                        commitment: rejected.clone()
+                    },
+                    Counted::Commitment {
+                        id: rejected.clone(),
+                        counterparty: reserver(),
+                        amount: UnitMap::from(vec![(0, "-1"), (1, "1")]),
+                    },
+                    Counted::RunReceipt {
+                        agreement: hash(50),
+                        funders: vec![agent(2).into()],
+                        amount: UnitMap::from(vec![(0, "4")]),
+                    },
+                ]
+            )
         );
         let read_as_records: Vec<ActionHash> = reads
             .asked

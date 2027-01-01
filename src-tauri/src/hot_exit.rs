@@ -84,6 +84,7 @@ async fn allowance_of(
     let reserver = AgentPubKey::from(reserver.pub_key.clone());
     let allowed = allowance(
         &units,
+        cell_id.agent_pubkey(),
         &reserver,
         &list,
         &whole_chain(caller, cell_id).await?,
@@ -145,6 +146,7 @@ fn counted(item: &Transaction) -> Option<Counted> {
                 smart_agreement, ..
             } => Some(Counted::RunReceipt {
                 agreement: smart_agreement.clone().into(),
+                funders: item.counterparty.iter().cloned().map(Into::into).collect(),
                 amount: item.amount.clone(),
             }),
             _ => None,
@@ -186,6 +188,7 @@ mod tests {
 
     const PROGENITOR: u8 = 1;
     const RESERVER: u8 = 5;
+    const ME: u8 = 7;
 
     struct Zome(Mutex<VecDeque<(&'static str, ExternIO)>>);
 
@@ -258,12 +261,12 @@ mod tests {
             counterparty: vec![],
             history: vec![],
             timestamp: Timestamp::from_micros(0),
-            creator: agent(7).into(),
+            creator: agent(ME).into(),
             details,
         }
     }
 
-    fn run_receipt(id: u8, agreement: u8, hf: &str) -> Transaction {
+    fn run_receipt(id: u8, agreement: u8, funder: u8, hf: &str) -> Transaction {
         let run = item(
             id + 100,
             vec![],
@@ -283,6 +286,7 @@ mod tests {
             },
         );
         Transaction {
+            counterparty: vec![agent(funder).into()],
             history: vec![run],
             ..item(
                 id,
@@ -342,7 +346,7 @@ mod tests {
     async fn allowance_on(
         answers: Vec<(&'static str, ExternIO)>,
     ) -> Result<Option<HotExitAllowance>, String> {
-        let cell_id = CellId::new(DnaHash::from_raw_32(vec![3; 32]), agent(7));
+        let cell_id = CellId::new(DnaHash::from_raw_32(vec![3; 32]), agent(ME));
         allowance_of(&Zome(Mutex::new(answers.into())), &cell_id).await
     }
 
@@ -406,7 +410,16 @@ mod tests {
                 opening(),
                 progenitor_wrote_it(),
                 found(vec![version(PROGENITOR, &[50])]),
-                ("get_history", page(vec![run_receipt(1, 50, "7")], false)),
+                (
+                    "get_history",
+                    page(
+                        vec![
+                            run_receipt(1, 50, PROGENITOR, "7"),
+                            run_receipt(2, 50, ME, "100"),
+                        ],
+                        false,
+                    ),
+                ),
                 (
                     "get_history",
                     page(

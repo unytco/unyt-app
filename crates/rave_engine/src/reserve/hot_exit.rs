@@ -79,6 +79,7 @@ impl ApprovedList {
 pub enum Counted {
     RunReceipt {
         agreement: ActionHash,
+        funders: Vec<AgentPubKey>,
         amount: UnitMap,
     },
     Commitment {
@@ -98,11 +99,14 @@ pub struct Allowance {
     pub swappable: ZFuel,
 }
 
-/// The amount of the credit unit an agent can swap out to `reserver`, counted
-/// from `chain`: what runs of the `listed` versions paid it, less what its swap
-/// outs to `reserver` pay that it has not reclaimed, never below zero.
+/// The amount of the credit unit `agent` can swap out to `reserver`, counted
+/// from its `chain`: what runs of the `listed` versions paid it in receipts
+/// whose funders do not include it, less what its swap outs to `reserver` pay
+/// that it has not reclaimed, never below zero. A second key of a funder counts
+/// as any other agent: nothing on the chain tells it from a host.
 pub fn allowance(
     units: &ReserveUnits,
+    agent: &AgentPubKey,
     reserver: &AgentPubKey,
     listed: &ApprovedList,
     chain: &[Counted],
@@ -119,7 +123,11 @@ pub fn allowance(
     let mut swapped = ZFuel::zero();
     for counted in chain {
         match counted {
-            Counted::RunReceipt { agreement, amount } if listed.contains(agreement) => {
+            Counted::RunReceipt {
+                agreement,
+                funders,
+                amount,
+            } if listed.contains(agreement) && !funders.contains(agent) => {
                 if let Some(paid) = amount
                     .get(&units.credit_unit_index)
                     .filter(|paid| *paid > ZFuel::zero())

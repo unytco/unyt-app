@@ -281,7 +281,8 @@ async fn actionable(agent: &impl Transactor) -> Result<Actionable> {
 
 trait Calls {
     async fn history(&self, high_boundary: Option<u32>) -> Result<History>;
-    async fn author_chain(&self, commitment: &ActionHashB64) -> Result<Vec<Counted>>;
+    async fn author_chain(&self, commitment: &ActionHashB64)
+        -> Result<(AgentPubKey, Vec<Counted>)>;
     async fn reserve(&self, commitment: &ActionHashB64) -> Result<()>;
     async fn accept(&self, commitment: &ActionHashB64) -> Result<()>;
     async fn waits(&self, commitment: &ActionHashB64) -> Result<bool>;
@@ -309,7 +310,10 @@ impl<T: Transactor> Calls for Conductor<'_, T> {
             .await
     }
 
-    async fn author_chain(&self, commitment: &ActionHashB64) -> Result<Vec<Counted>> {
+    async fn author_chain(
+        &self,
+        commitment: &ActionHashB64,
+    ) -> Result<(AgentPubKey, Vec<Counted>)> {
         author_chain::counted_below(self.agent, &commitment.clone().into()).await
     }
 
@@ -739,11 +743,11 @@ async fn swap_out(
         let why = format!("it pays {paid} HF and the reserver holds {hot} HOT");
         return reject_swap_out(calls, commitment, NOT_NOW, why, unlowered).await;
     }
-    let chain = calls
+    let (author, chain) = calls
         .author_chain(id)
         .await
         .context("reading its author's chain")?;
-    let allowed = allowance(units, calls.reserver(), list, &chain)
+    let allowed = allowance(units, &author, calls.reserver(), list, &chain)
         .map_err(|e| anyhow!("counting its author's allowance: {e:?}"))?;
     if paid > allowed.swappable {
         let why = format!(
@@ -1200,12 +1204,13 @@ mod tests {
                 served.end_of_chain,
             ))
         }
-        async fn author_chain(&self, commitment: &ActionHashB64) -> Result<Vec<Counted>> {
+        async fn author_chain(
+            &self,
+            commitment: &ActionHashB64,
+        ) -> Result<(AgentPubKey, Vec<Counted>)> {
             self.made("author_chain", commitment)?;
-            self.author_chains
-                .get(commitment)
-                .cloned()
-                .context("no chain")
+            let chain = self.author_chains.get(commitment).context("no chain")?;
+            Ok((sender(), chain.clone()))
         }
         async fn reserve(&self, commitment: &ActionHashB64) -> Result<()> {
             self.made("reserve", commitment)
@@ -1420,10 +1425,16 @@ mod tests {
         commitment(seed, micros, vec![(0, paid.as_str()), (1, hf)])
     }
 
-    /// An author's chain whose runs of the listed agreement paid it `collected`.
+    fn sender() -> AgentPubKey {
+        agent(1).into()
+    }
+
+    /// An author's chain whose runs of the listed agreement paid it `collected`
+    /// from another agent's funding.
     fn collecting(collected: &str) -> Vec<Counted> {
         vec![Counted::RunReceipt {
             agreement: hash(50),
+            funders: vec![agent(2).into()],
             amount: UnitMap::from(vec![(0, collected)]),
         }]
     }
@@ -1445,6 +1456,11 @@ mod tests {
     async fn a_swap_out_its_author_can_afford_is_accepted_then_reserved_and_one_more_is_rejected() {
         let list = listing_50();
         let mut paid_before = collecting("5");
+        paid_before.push(Counted::RunReceipt {
+            agreement: hash(50),
+            funders: vec![sender()],
+            amount: UnitMap::from(vec![(0, "100")]),
+        });
         paid_before.push(Counted::Commitment {
             id: hash(1),
             counterparty: reserver(),

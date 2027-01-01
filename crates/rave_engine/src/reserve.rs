@@ -142,6 +142,7 @@ mod tests {
     fn receipt(agreement: u8, amounts: serde_json::Value) -> Counted {
         Counted::RunReceipt {
             agreement: hash(agreement),
+            funders: vec![counterparty()],
             amount: units(amounts),
         }
     }
@@ -203,17 +204,23 @@ mod tests {
     }
 
     #[test]
-    fn the_allowance_is_what_listed_runs_paid_less_the_swap_outs_to_the_reserver_not_reclaimed_never_below_zero(
+    fn the_allowance_is_what_listed_runs_paid_from_funding_of_others_less_the_swap_outs_to_the_reserver_not_reclaimed_never_below_zero(
     ) {
+        let host = AgentPubKey::from_raw_32(vec![1; 32]);
         let reserver = spender();
         let allowed = |chain: &[Counted]| {
-            allowance(&hot_for_hf(), &reserver, &listing(&[1]), chain).expect("exact sums")
+            allowance(&hot_for_hf(), &host, &reserver, &listing(&[1]), chain).expect("exact sums")
         };
         let chain = [
             receipt(1, json!({ "0": "7.5", "2": "4" })),
             receipt(1, json!({ "0": "-2" })),
             receipt(2, json!({ "0": "100" })),
             receipt(1, json!({ "0": "0.5" })),
+            Counted::RunReceipt {
+                agreement: hash(1),
+                funders: vec![counterparty(), host.clone()],
+                amount: units(json!({ "0": "50" })),
+            },
             committed(10, &reserver, json!({ "0": "-3", "1": "3" })),
             committed(11, &reserver, json!({ "0": "-1", "1": "1" })),
             Counted::Reclaim {
