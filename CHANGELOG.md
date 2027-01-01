@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- CLI: **`unyt_cli zome_call reserver --hot-exit-list` swaps HF back for HOT, up to the HF the listed agreements paid each agent.**
+- CLI: **`unyt_cli zome_call reserver --hot-exit-list` swaps HF back for HOT, up to the HF each agent earned from the listed agreements.**
 - CLI: **`unyt_cli progenitor hot-exit` lists, adds and removes those agreements.**
 - CLI: **`unyt_cli progenitor global set-adjustment --opening-total <HF>` moves a running network to an adjustment that swaps back.**
 - UI: **Swap HF to HOT sits beside Swap HOT to HF and swaps back the HF your hosting earned.**

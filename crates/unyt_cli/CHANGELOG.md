@@ -4,7 +4,7 @@
 
 ### Added
 
-- `zome_call reserver --hot-exit-list` swaps HF back for HOT, up to the HF the listed agreements paid each agent.
+- `zome_call reserver --hot-exit-list` swaps HF back for HOT, up to the HF each agent earned from the listed agreements.
 - `progenitor hot-exit` lists, adds and removes those agreements.
 - `progenitor global set-adjustment --opening-total <HF>` moves a running network to an adjustment that swaps back.
 

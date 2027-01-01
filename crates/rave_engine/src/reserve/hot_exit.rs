@@ -102,8 +102,7 @@ pub struct Allowance {
 /// The amount of the credit unit `agent` can swap out to `reserver`, counted
 /// from its `chain`: what runs of the `listed` versions paid it in receipts
 /// whose funders do not include it, less what its swap outs to `reserver` pay
-/// that it has not reclaimed, never below zero. A second key of a funder counts
-/// as any other agent: nothing on the chain tells it from a host.
+/// that it has not reclaimed, never below zero.
 pub fn allowance(
     units: &ReserveUnits,
     agent: &AgentPubKey,
