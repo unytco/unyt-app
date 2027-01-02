@@ -18,6 +18,7 @@ import { connectionService } from "../services";
 import { UiMode, showDeveloperFeatures, showPrototypeFeatures } from "../services/ui-mode";
 // import { isWeaveContext } from "@theweave/api";
 import { ResponsiveController } from "../utils/responsive-controller";
+import { BackPressController } from "../utils/back-press";
 
 @customElement("navigation-bar")
 export class NavigationBar extends SignalWatcher(LitElement) {
@@ -47,6 +48,11 @@ export class NavigationBar extends SignalWatcher(LitElement) {
   @state() private _lastAgentKey = "";
   @state() private agentKey: AgentPubKeyB64 = "";
   @state() private mobileMenuOpen = false;
+  private _back = new BackPressController(
+    this,
+    () => this.mobileMenuOpen && !this.isDashboard,
+    () => (this.mobileMenuOpen = false)
+  );
   @state() private adminMenuOpen = false;
   @state() private _unsubLocale: (() => void) | null = null;
   @state() private _indicatorStyle = { left: "0px", width: "0px", opacity: "0" };
@@ -163,9 +169,9 @@ export class NavigationBar extends SignalWatcher(LitElement) {
         left: 0;
         right: 0;
         z-index: 1000;
-        height: 60px;
+        height: calc(60px + var(--app-safe-area-top));
         margin: 0 24px;
-        padding-top: env(safe-area-inset-top);
+        padding-top: var(--app-safe-area-top);
       }
 
       .agent-sidebar-carot {
@@ -342,6 +348,18 @@ export class NavigationBar extends SignalWatcher(LitElement) {
         color: var(--sl-color-neutral-0);
       }
 
+      @media (max-width: 425px) {
+        .check-updates-btn {
+          width: 44px;
+          height: 44px;
+        }
+
+        .settings-button {
+          padding: 10px;
+          margin: -10px;
+        }
+      }
+
       .user-button {
         display: flex;
         color: var(--sl-color-neutral-0);
@@ -454,6 +472,10 @@ export class NavigationBar extends SignalWatcher(LitElement) {
 
         .hamburger-menu {
           display: flex;
+        }
+
+        .right-section {
+          margin-right: 10px;
         }
 
         #unyt-logo {

@@ -90,6 +90,7 @@ import {
   getAllParties,
   getNoteFromPayload,
 } from "../../../utils/transaction-helpers";
+import { visuallyHidden } from "../../../styles/visually-hidden";
 
 const COUPON_CONTROL = "coupon";
 const WITHDRAW_CONTROL = "withdraw";
@@ -1647,6 +1648,19 @@ export class TransactionView extends LiveLitElement {
           min-width: unset;
           width: 100vw;
           max-width: 100vw;
+        }
+      }
+
+      @media (max-width: 425px) {
+        /* The receipts indicator alone, so the close button stays on screen beside it. */
+        .dht-status-labels {
+          ${visuallyHidden}
+        }
+
+        .dialog-footer,
+        .dialog-footer-right {
+          flex-wrap: wrap;
+          justify-content: flex-end;
         }
       }
 

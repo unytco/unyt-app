@@ -1,3 +1,4 @@
+import "./bundle-ran";
 import "./utils/console-to-log";
 import "./theme";
 import { html, render } from "lit";

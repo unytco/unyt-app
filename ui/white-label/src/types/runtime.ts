@@ -146,10 +146,9 @@ export function commandErrorKind(e: unknown): string {
   return typeof kind === "string" ? kind : "failed";
 }
 
-export type ExportAgentKeyOutcome =
-  | { outcome: "saved"; file_name: string }
-  | { outcome: "cancelled" }
-  | { outcome: "wrong_passphrase" };
+export type SaveOutcome = { outcome: "saved"; file_name: string } | { outcome: "cancelled" };
+
+export type ExportAgentKeyOutcome = SaveOutcome | { outcome: "wrong_passphrase" };
 
 export interface BackupStatus {
   backed_up: boolean;

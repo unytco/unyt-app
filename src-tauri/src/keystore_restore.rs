@@ -15,11 +15,11 @@ use tauri_plugin_fs::FilePath;
 use crate::account_restore::marker::{remove_marker, write_marker, RestoreMarker};
 use crate::agent_key_backup::file::{self, Backup, Refusal, UnlockFailure};
 use crate::agent_key_backup::flag::{flag_root, write_flag};
-use crate::agent_key_backup::local_path;
 use crate::runtime::boot::identity::{
     cleanup_partial, land_keystore, AUTH_KEY, LAIR_CONFIG, LAIR_STORE, STORE_SIDECARS,
 };
 use crate::runtime::boot::lair::locked_passphrase;
+use crate::save_file::local_path;
 use crate::utils::owner_only;
 
 /// `DEVICE_SEED_LAIR_TAG` of holochain-conductor-runtime 0.2.0, which

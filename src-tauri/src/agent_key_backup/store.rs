@@ -1,5 +1,5 @@
 //! Reads and writes the lair store beside the running lair, with the key derivation and
-//! pragmas of lair 0.7.1 (lair_keystore_api `priv_srv.rs`, lair_keystore `store_sqlite.rs`).
+//! pragmas of lair 0.9.0 (lair_keystore_api `priv_srv.rs`, lair_keystore `store_sqlite.rs`).
 
 use std::fmt::Write;
 use std::path::Path;

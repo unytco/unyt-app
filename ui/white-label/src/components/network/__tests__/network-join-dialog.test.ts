@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { pressBack } from "../../../__test-utils__/back-press";
+
+vi.mock("../../../utils/platform", async importOriginal => ({
+  ...(await importOriginal<object>()),
+  onBackPress: (await import("../../../__test-utils__/back-press")).onBackPress,
+}));
 
 /**
  * Component tests for <network-join-dialog>'s migration-aware join (happy-dom):
@@ -767,6 +773,21 @@ describe("network-join-dialog — migration-aware join", () => {
       expect(joinAppMock).toHaveBeenCalledTimes(1);
       expect(joined).toHaveLength(1);
     });
+  });
+});
+
+describe("network-join-dialog on Android", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("closes on back", async () => {
+    const el = await mountWithCode();
+    const closed = vi.fn();
+    el.addEventListener("close", closed);
+
+    expect(pressBack()).toBe(true);
+    expect(closed).toHaveBeenCalledOnce();
   });
 });
 

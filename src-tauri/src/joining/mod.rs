@@ -3,13 +3,13 @@ use crate::command_error::CommandError;
 use crate::consts::APP_ID_PREFIX;
 use crate::runtime::status::{EnvRuntimeStatus, EnvStatusManager, StatusSink};
 use crate::utils::holochain::{happ_bundle, HAPP_BYTES};
+use crate::zome_types::MigrationInitRequest;
 use chrono::{DateTime, TimeDelta, Utc};
 use holochain::conductor::api::{AppInfo, CellInfo, ProvisionedCell};
 use holochain::prelude::{
     AgentPubKey, AppBundleSource, AppManifest, AppStatus, DnaModifiersOpt, InitProperties,
     InstallAppPayload, RoleSettings, RoleSettingsMap, SerializedBytes, UnsafeBytes, YamlProperties,
 };
-use rave_engine::types::entries::migration::v0_2::MigrationInitRequest;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
@@ -764,9 +764,8 @@ pub(crate) fn build_roles_settings(
     Ok(roles_settings)
 }
 
-/// Encode a migration package as install-time `init_properties` for the DNA's
-/// `init` to read. Pure msgpack serialization — no hdk host call — so it mirrors
-/// the DNA's `MigrationInitRequest::try_from(init_properties.0)` decode exactly.
+/// The package as install-time `init_properties`, in the bytes the DNA's `init` decodes
+/// (`zome_types/wire.rs` holds the copy to them).
 fn migration_init_properties(pkg: &MigrationInitRequest) -> Result<InitProperties, String> {
     SerializedBytes::try_from(pkg)
         .map(InitProperties)

@@ -1,12 +1,11 @@
 [profile.dev]
 opt-level = "z"
 
-# runtime-tauri's recommended profile for apps on tauri-plugin-holochain. Dependency
-# debug info would otherwise make an Android debug library too big to install.
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
 
+# The zome wasm builds with this profile, so a change moves the DNA hash.
 [profile.release]
 opt-level = 2
 lto = "thin"
@@ -18,7 +17,6 @@ members = [
   "crates/*",
   "dnas/*/zomes/coordinator/*",
   "dnas/*/zomes/integrity/*",
-  "src-tauri",
   "sweettest",
 ]
 resolver = "2"
@@ -45,9 +43,6 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 hdi = "0.8.1"
 hdk = "0.7.1"
 hex = "0.4"
-# Production-facing feature set, inherited by `src-tauri` via `holochain.workspace = true`.
-# The `sweettest` feature is deliberately NOT here: it is test scaffolding and must
-# not compile into the shipped Tauri binary. The `sweettest` crate adds it locally.
 holochain = { version = "=0.7.1", default-features = false, features = [
   "encryption",
   "wasmer-sys-cranelift",
@@ -97,3 +92,13 @@ path = "dnas/alliance/zomes/integrity/transactor"
 
 [workspace.dependencies.unyt_cli]
 path = "crates/unyt_cli"
+
+# The wasmer src-tauri/Cargo.toml patches in, so every build runs one wasmer.
+[patch.crates-io]
+wasmer = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-compiler = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-compiler-cranelift = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-derive = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-middlewares = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-types = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-vm = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }

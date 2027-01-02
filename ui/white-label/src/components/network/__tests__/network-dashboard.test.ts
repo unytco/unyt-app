@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { pressBack } from "../../../__test-utils__/back-press";
+
+vi.mock("../../../utils/platform", async importOriginal => ({
+  ...(await importOriginal<object>()),
+  onBackPress: (await import("../../../__test-utils__/back-press")).onBackPress,
+}));
 import { getCopy } from "../../../copy/copy";
 import { requestClose, inFlight } from "../../../__test-utils__/dialog-driving";
 import { migrationModeService } from "../../../services/migration-mode-service";
@@ -246,6 +252,17 @@ describe("network-dashboard: joining and creating by hand", () => {
     expect(joinDialog(el).open).toBe(true);
     expect(joinDialog(el).offeredCode).toBe("");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("with no joining service, Android back closes the create or join menu", async () => {
+    invokeMock.mockResolvedValue(null);
+    const el = await mount({ isHomePage: true });
+    await flush();
+    el._showFabMenu = true;
+    await el.updateComplete;
+
+    expect(pressBack()).toBe(true);
+    expect(el._showFabMenu).toBe(false);
   });
 });
 

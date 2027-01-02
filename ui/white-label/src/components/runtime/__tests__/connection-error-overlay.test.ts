@@ -17,14 +17,22 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
+
+async function mount(): Promise<any> {
+  const el: any = document.createElement("connection-error-overlay");
+  el.status = { status: RUNTIME_STATUS.CONDUCTOR_CRASHED };
+  document.body.appendChild(el);
+  await el.updateComplete;
+  return el;
+}
+
+const openLogs = (el: any) => el.shadowRoot.querySelector('[data-testid="unyt-open-logs-folder"]');
 
 describe("connection-error-overlay", () => {
   it("restarts the app through restart_app", async () => {
-    const el: any = document.createElement("connection-error-overlay");
-    el.status = { status: RUNTIME_STATUS.CONDUCTOR_CRASHED };
-    document.body.appendChild(el);
-    await el.updateComplete;
+    const el = await mount();
 
     const restart = [...el.shadowRoot.querySelectorAll("button")].find(
       (button: HTMLButtonElement) => button.textContent!.trim() === getCopy("restart-application")
@@ -32,5 +40,13 @@ describe("connection-error-overlay", () => {
     restart.click();
 
     expect(invokeMock.mock.calls).toEqual([["restart_app"]]);
+  });
+
+  it("offers Open Logs Folder on desktop only, since Android has no file manager to open", async () => {
+    expect(openLogs(await mount())).not.toBeNull();
+    document.body.innerHTML = "";
+
+    vi.stubGlobal("__unytPlatform", "android");
+    expect(openLogs(await mount())).toBeNull();
   });
 });

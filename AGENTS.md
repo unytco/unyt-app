@@ -10,7 +10,7 @@ Unyt is a Holochain app (hApp): peer-to-peer accounting with Smart Agreements wh
 - **[upgrade-holochain-0.7](https://github.com/holochain/ai-tools/tree/main/skills/upgrade-holochain-0.7)**: only when a maintainer asks for a Holochain upgrade.
 - **smart-agreement-authoring**: in the Smart Agreement Library submodule at [`smart_agreement_library/.claude/skills/smart-agreement-authoring/SKILL.md`](./smart_agreement_library/.claude/skills/smart-agreement-authoring/SKILL.md). Use it for any change to a template under `smart_agreement_library/library/`.
 
-Don't rely on remembered Holochain APIs. This workspace pins `hdk` and `hdi` in the root `Cargo.toml`; check APIs against `https://docs.rs/hdk/<version>` and `https://docs.rs/hdi/<version>`.
+Don't rely on remembered Holochain APIs. The root `Cargo.toml` pins `hdk`, `hdi` and sweettest's `holochain`, and `src-tauri/Cargo.toml` pins the app's `holochain`; check APIs against `https://docs.rs/<crate>/<version>` for that pin.
 
 ## Environment
 
@@ -25,14 +25,14 @@ All run from the repo root, inside the dev shell. [TESTING.md](./TESTING.md) say
 | Purpose | Command |
 | --- | --- |
 | DNA unit tests (integrity, coordinator helpers, `rave_engine`) | `make unit-test` |
-| One crate | `cargo test -p <crate>` (zome crates need `--features transactor_integrity/test-utils`) |
+| One crate | `cargo test -p <crate>` (zome crates need `--features transactor_integrity/test-utils`; the app is `cargo test --manifest-path src-tauri/Cargo.toml`) |
 | Sweettest (real conductors, slow) | `make test`; one arc mode: `make test-full` / `make test-zero` |
 | One sweettest, with logs | `make test-debug TEST=<substring>` |
 | UI unit tests / type and format checks | `make ui-test` / `make ui-lint` |
 | One Vitest file | `cd ui/white-label && npx vitest run <path>` |
 | `src-tauri` and `unyt_cli` unit tests | `make rust-unit` |
 | Tauri UI tests, conductor mocked (Linux) | `make tauri-test` |
-| Format / lint as CI does | `cargo fmt`, `make ci-clippy` |
+| Format / lint as CI does | `make fmt`, `make ci-clippy` |
 | DNA hash check | `make ci-dna-hashes` (`make dna-hashes` rewrites the file) |
 | Run the app | `make launch-tauri` |
 
@@ -47,7 +47,7 @@ While iterating, prefer `make unit-test` and single tests. Run sweettest before 
 | `dnas/alliance/build-hashes` | The committed DNA hashes CI checks every build against. |
 | `crates/rave_engine` | Rhai and JSON Schema engine that executes and validates Smart Agreements (RAVEs). MIT licensed, published to crates.io. |
 | `crates/unyt_cli` | Command-line client for a running Unyt conductor. |
-| `src-tauri` | The Tauri app: in-process conductor, keystore, backup and restore, joining, updater. The UI talks to it over Tauri IPC, with no websocket. |
+| `src-tauri` | The Tauri app: in-process conductor, keystore, backup and restore, joining, updater. The UI talks to it over Tauri IPC, with no websocket. A Cargo workspace with its own `Cargo.lock`, because its `holochain` needs a newer `hdk` than the DNA builds on. |
 | `ui/white-label` | The UI (Lit, Vite, Vitest). |
 | `sweettest` | DNA integration tests on real conductors (`rstest`, run in both full and zero arc). |
 | `tauri-ui-tests` | WebdriverIO tests of the built app. |

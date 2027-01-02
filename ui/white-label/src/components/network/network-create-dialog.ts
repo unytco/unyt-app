@@ -8,6 +8,7 @@ import { joiningService, type ProvisionResponse } from "../../services/client/jo
 import { migrationModeService } from "../../services/migration-mode-service";
 import { devFeaturesEnabled } from "../../services/dev-features";
 import { sharedVars } from "../../styles/global-vars";
+import { BackPressController } from "../../utils/back-press";
 import type { AllianceDnaProps } from "../../utils/network-joining-info";
 import { fillCopy, getCopy } from "../../copy/copy";
 import "../runtime/joining-view";
@@ -26,6 +27,12 @@ export class NetworkCreateDialog extends LitElement {
   @state() private _joiningServiceUrl = "";
   @state() private _isSubmitting = false;
   @state() private _error = "";
+
+  private _back = new BackPressController(
+    this,
+    () => this.open,
+    () => this._close()
+  );
 
   static override styles = [
     sharedVars,
@@ -157,6 +164,12 @@ export class NetworkCreateDialog extends LitElement {
 
       .btn.secondary:hover {
         background: rgba(255, 255, 255, 0.15);
+      }
+
+      /* Above .locked-overlay, so a locked dialog can still be cancelled. */
+      .btn.cancel {
+        position: relative;
+        z-index: 6;
       }
 
       .error-msg {
@@ -461,7 +474,7 @@ export class NetworkCreateDialog extends LitElement {
       ${this._error ? html`<div class="error-msg">${this._error}</div>` : nothing}
 
       <div class="btn-row">
-        <button class="btn secondary" @click=${this._close}>${getCopy("cancel")}</button>
+        <button class="btn secondary cancel" @click=${this._close}>${getCopy("cancel")}</button>
         <button class="btn primary" ?disabled=${this._isSubmitting} @click=${this._handleCreate}>
           ${this._isSubmitting ? getCopy("creating") : getCopy("create-network")}
         </button>

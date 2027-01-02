@@ -1,4 +1,4 @@
-/src/main/java/co/unyt/unyt_app/generated
+/src/main/java/co/unyt/unyt_app/dev/generated
 /src/main/jniLibs/**/*.so
 /src/main/assets/tauri.conf.json
 /tauri.build.gradle.kts

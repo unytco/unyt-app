@@ -3,11 +3,12 @@ import { customElement, property } from "lit/decorators.js";
 import { CopyController } from "../utils/copy-controller";
 import { customStyles } from "../styles/custom-css";
 import { sharedStyles } from "../styles/global-css";
+import { appFontSans } from "../styles/global-vars";
 import { getCopy } from "../copy/copy";
 
-const ERROR_TIMEOUT_MS = 30 * 1000; // 30 seconds
-const SUCCESS_TIMEOUT_MS = 10 * 1000; // 10 seconds
-const WARNING_TIMEOUT_MS = 15 * 1000; // 15 seconds
+export const ERROR_TIMEOUT_MS = 30 * 1000;
+export const SUCCESS_TIMEOUT_MS = 10 * 1000;
+const WARNING_TIMEOUT_MS = 15 * 1000;
 const PORTAL_ID = "unyt-error-message-portal";
 const PORTAL_SOURCE_ATTR = "data-unyt-error-source";
 let _instanceCounter = 0;
@@ -77,7 +78,7 @@ export class ErrorMessage extends LitElement {
       /* Position below navbar (60px + safe area) to avoid overlap with Dashboard/tabs */
       Object.assign(portal.style, {
         position: "fixed",
-        top: "calc(60px + env(safe-area-inset-top, 0px))",
+        top: "calc(60px + var(--app-safe-area-top))",
         left: "0",
         right: "0",
         zIndex: "10006",
@@ -111,7 +112,9 @@ export class ErrorMessage extends LitElement {
         ? "var(--sl-color-success-500)"
         : "var(--sl-color-danger-500)";
     const bannerStyles = css`
+      /* The portal sits in document.body, outside the shadow roots that set the app font. */
       .unyt-error-banner {
+        font-family: ${appFontSans};
         pointer-events: auto;
         position: relative;
         background: var(--sl-color-neutral-0);
@@ -208,7 +211,7 @@ export class ErrorMessage extends LitElement {
         <style>
           ${bannerStyles}
         </style>
-        <div class="unyt-error-banner" role="alert">
+        <div class="unyt-error-banner" role="alert" data-testid="unyt-error-message">
           <button
             type="button"
             class="close-btn"
@@ -219,11 +222,8 @@ export class ErrorMessage extends LitElement {
           </button>
           <sl-icon
             class="banner-icon"
-            name=${isSuccess
-              ? "check-circle"
-              : isWarning
-                ? "exclamation-triangle"
-                : "exclamation-triangle"}
+            library="material"
+            name=${isSuccess ? "check_circle" : "warning"}
           ></sl-icon>
           <div class="banner-content" @click=${(e: Event) => e.stopPropagation()}>
             <div class="banner-header">

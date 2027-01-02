@@ -16,30 +16,30 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [build-dependencies]
-tauri-build = { version = "2.4.0", default-features = false, features = [] }
+tauri-build = { version = "~2.7.6", default-features = false, features = [] }
 json-patch = "3"
 serde_json = "1"
 base64 = "0.22"
-minisign-verify = "0.2"
+minisign-verify = "0.3"
 
 [dependencies]
-tauri = { version = "2.11", features = [] }
+# Tauri stays on 2.12: tauri-plugin-holochain declares webkit2gtk 2, Tauri 2.13 needs
+# webkit2gtk 3, and cargo links one copy.
+tauri = { version = "~2.12.7", features = [] }
 # Pins the production feature floor for the holochain crate that `tauri-plugin-holochain`
-# pulls in transitively: `encryption` and `wasmer-sys-cranelift` hold whatever
-# features runtime-tauri asks for. `sweettest` is deliberately absent: it is test
-# scaffolding and must never reach the shipped binary.
-holochain = { workspace = true }
-holochain_client = { version = "=0.9.1" }
-holochain_nonce = { workspace = true }
-futures = { workspace = true }
-# Migration package type (`MigrationInitRequest`) + its `SerializedBytes` encode,
-# carried as the alliance role's `init_properties` on a migrating (restore)
-# install. Same in-workspace crate the DNA + sweettest use, so the encode matches
-# the DNA's `init` decode. Pure serialization here — no hdk host call at runtime.
-rave_engine = { workspace = true }
+# pulls in transitively, whatever features runtime-tauri asks for. `sweettest` is
+# deliberately absent: it is test scaffolding and must never reach the shipped binary.
+holochain = { version = "=0.7.3", default-features = false, features = ["encryption"] }
+holochain_nonce = "=0.7.3"
+# The `SerializedBytes` derive names this crate.
+holochain_serialized_bytes = "0.0.57"
+futures = "0.3"
+# ZFuel is the amount inside src/zome_types, so it stays at the DNA's version.
+zfuel = "0.9.1"
 # The runtime-tauri input in flake.nix names the revision whose Rust toolchain built
-# dnas/alliance/build-hashes, so it can differ from this one.
-tauri-plugin-holochain = "0.2.0"
+# dnas/alliance/build-hashes, so it can differ from this one. A git revision because no
+# release of the plugin builds with holochain 0.7.2 or later.
+tauri-plugin-holochain = { git = "https://github.com/holochain/runtime-tauri", rev = "80c27fbf72851d9cdc0e4714f1bd4f4b20f20e75" }
 
 # service_providers_utils = { git = "https://github.com/darksoil-studio/service-providers", branch = "main-0.6" }
 # push_notifications_service_trait = { git = "https://github.com/darksoil-studio/push-notifications-service", branch = "main-0.6" }
@@ -49,18 +49,15 @@ tauri-plugin-holochain = "0.2.0"
 
 image = "0.25"
 
-tauri-plugin-notification = "2.4"
-tauri-plugin-dialog = "~2.6.0"
+tauri-plugin-notification = "2.8.1"
+tauri-plugin-dialog = "2.8.4"
 # Opens the Android content URIs the dialog returns. No capability lists an fs permission.
-tauri-plugin-fs = "~2.5.0"
-tauri-plugin-http = "2.3"
-tauri-plugin-shell = "2.3"
-# The fork, not the crates.io 0.2.0 release: on Android only the fork scrolls the webview
-# to the top when the keyboard opens and reports the keyboard's height as the bottom inset.
-tauri-plugin-safe-area-insets-css = { git = "https://github.com/guillemcordoba/tauri-plugin-safe-area-insets-css", rev = "5713112d9b7c92fff23809d748853507c436bc47" }
-tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-tauri-plugin-deep-link = "2"
-tauri-plugin-log = "~2.8.0"
+tauri-plugin-fs = "2.7.1"
+tauri-plugin-http = "2.9.0"
+tauri-plugin-shell = "2.6.0"
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
+tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-log = "2.10.2"
 
 opener = { version = "0.7", features = ["reveal"] }
 log = "0.4"
@@ -75,7 +72,12 @@ percent-encoding = "2"
 app_dirs2 = "2.5.5"
 tempfile = "3"
 anyhow = "1"
-chrono = { workspace = true }
+chrono = { version = "0.4.39", default-features = false, features = [
+  "clock",
+  "std",
+  "oldtime",
+  "serde",
+] }
 uuid = "1"
 serde = "1"
 serde_json = "1"
@@ -89,7 +91,7 @@ secrecy = { version = "0.8", features = ["serde"] }
 zeroize = { version = "1.8", features = ["derive"] }
 sha2 = "0.10"
 # Must match the lair_keystore version and features holochain_keystore uses.
-lair_keystore = { version = "=0.7.1", default-features = false, features = [
+lair_keystore = { version = "=0.9.0", default-features = false, features = [
   "rusqlite-bundled-sqlcipher-vendored-openssl",
 ] }
 
@@ -104,24 +106,56 @@ env_logger = "0.11"
 os_info = "3"
 sysinfo = "0.34"
 
+# iOS forbids a JIT, so there runtime-tauri runs wasm on the wasmi interpreter.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+holochain = { version = "=0.7.3", default-features = false, features = ["wasmer-sys-cranelift"] }
+
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-tauri-plugin-barcode-scanner = "2.4"
+tauri-plugin-barcode-scanner = "2.5.3"
 
 [target.'cfg(target_os = "android")'.dependencies]
-# Not used directly: holds every Tauri crate on the 2.11 line, since each 2.12 one needs
-# tauri-utils 2.10. Tauri 2.12's tao initializes ndk_context when the activity is created,
-# after tauri-plugin-holochain's JNI_OnLoad already has, and a second init aborts.
-tauri-utils = { version = "~2.9", default-features = false }
+jni = "0.21"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # Minor pinned: updater.rs configures the plugin's reqwest client, which a minor release may change.
-tauri-plugin-updater = "~2.12.0"
-minisign-verify = "0.2"
-semver = { workspace = true }
+tauri-plugin-updater = "~2.14.1"
+minisign-verify = "0.3"
+semver = { version = "1.0", features = ["serde"] }
 
 [dev-dependencies]
-tauri = { version = "2.11", features = ["test"] }
+tauri = { version = "~2.12.7", features = ["test"] }
 # Tests build keystores with the runtime's own lair spawn and hc-auth key mint.
-holochain_keystore = "=0.7.1"
+holochain_keystore = "=0.7.3"
+hex = "0.4"
 json-patch = "3"
 tokio = { version = "1", features = ["full", "test-util"] }
+
+# holochain build-depends on hdk at its own version or later, and one lock holds one hdk 0.7.
+# The DNA stays on hdk 0.7.1, so the app runs a newer holochain from a lock of its own.
+[workspace]
+resolver = "2"
+
+[profile.dev]
+opt-level = "z"
+
+# runtime-tauri's recommended profile for apps on tauri-plugin-holochain. Dependency
+# debug info would otherwise make an Android debug library too big to install.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# wasmer 7.1.0 with a fix that keeps a host function error under wasmi from aborting the process.
+[patch.crates-io]
+wasmer = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-compiler = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-compiler-cranelift = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-derive = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-middlewares = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-types = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }
+wasmer-vm = { git = "https://github.com/lightningrodlabs/wasmer", rev = "6b13fa8aa42e60d07f3372746a14d7f400aaac29" }

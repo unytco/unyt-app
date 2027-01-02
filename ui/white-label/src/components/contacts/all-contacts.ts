@@ -29,6 +29,7 @@ import { errorMessage } from "../../services/dht-retry";
 import { ResponsiveController } from "../../utils/responsive-controller";
 import { KeyboardSubmitController } from "../../utils/keyboard-submit-controller";
 import { SlInputEvent } from "@shoelace-style/shoelace";
+import { visuallyHidden } from "../../styles/visually-hidden";
 
 @customElement("all-contacts")
 export class AllContacts extends LitElement {
@@ -2694,6 +2695,22 @@ export class AllContacts extends LitElement {
 
         .form-content {
           flex: 1;
+        }
+
+        /* Back shows its icon only, so the title fits between it and the dialog's close button. */
+        .header-row,
+        .embedded-contacts .header-top {
+          padding: 0 44px;
+        }
+
+        .back-btn::part(base) {
+          min-width: 44px;
+          min-height: 44px;
+          justify-content: center;
+        }
+
+        .back-btn::part(label) {
+          ${visuallyHidden}
         }
 
         .form-footer {

@@ -49,7 +49,7 @@ pub fn proposed_name(date: chrono::NaiveDate) -> String {
     )
 }
 
-/// A copy of hc_seed_bundle 0.7.1's private `pw_enc`: the crate locks only seeds it generates.
+/// A copy of hc_seed_bundle 0.9.0's private `pw_enc`: the crate locks only seeds it generates.
 pub fn write(
     seed: &SharedSizedLockedArray<32>,
     agent_key: &AgentPubKey,

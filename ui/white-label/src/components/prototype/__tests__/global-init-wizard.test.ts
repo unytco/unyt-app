@@ -17,11 +17,16 @@ const { enqueueZomeCallMock, MY_PUBKEY } = vi.hoisted(() => ({
 vi.mock("../../../services", () => ({
   connectionService: { client: { myPubKey: MY_PUBKEY }, enqueueZomeCall: enqueueZomeCallMock },
 }));
+vi.mock("../../../utils/platform", async importOriginal => ({
+  ...(await importOriginal<object>()),
+  onBackPress: (await import("../../../__test-utils__/back-press")).onBackPress,
+}));
 
 import { encodeHashToBase64 } from "@holochain/client";
 import { render } from "lit";
 import { GlobalInitWizard } from "../global-init-wizard";
 import { invalidateAgreementCache } from "../../../utils/init_script";
+import { pressBack } from "../../../__test-utils__/back-press";
 import {
   answering,
   bridgingAgentOf,
@@ -82,6 +87,20 @@ function makeWizard(formOverrides: Record<string, any> = {}): any {
   w.formData = makeForm(formOverrides);
   return w;
 }
+
+describe("global-init-wizard on Android", () => {
+  it("closes on back, as its close button does", () => {
+    const w = makeWizard();
+    const closed = vi.fn();
+    w.addEventListener("close", closed);
+    w.isOpen = true;
+    w._back.hostUpdated(); // what Lit runs after the update that opens it
+
+    expect(pressBack()).toBe(true);
+    expect(w.isOpen).toBe(false);
+    expect(closed).toHaveBeenCalledOnce();
+  });
+});
 
 describe("global-init-wizard validateCurrentStep", () => {
   it("passes non-validated steps (dates, library, confirmation)", () => {

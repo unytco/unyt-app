@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { pressBack } from "../../../__test-utils__/back-press";
+
+vi.mock("../../../utils/platform", async importOriginal => ({
+  ...(await importOriginal<object>()),
+  onBackPress: (await import("../../../__test-utils__/back-press")).onBackPress,
+}));
 
 /**
  * Component tests for <network-create-dialog> (happy-dom).
@@ -126,6 +132,15 @@ describe("network-create-dialog (component)", () => {
   });
 
   // -- validation -----------------------------------------------------------
+
+  it("closes on Android back", async () => {
+    const el = await mountDialog();
+    const closed = vi.fn();
+    el.addEventListener("close", closed);
+
+    expect(pressBack()).toBe(true);
+    expect(closed).toHaveBeenCalledOnce();
+  });
 
   it("empty name: shows the validation error and never calls the backend", async () => {
     const el = await mountDialog();

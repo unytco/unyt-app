@@ -48,6 +48,7 @@ import "./lane-wizard/lane-wizard";
 
 import "../identicon/identicon-component";
 import { UiMode, showDeveloperFeatures } from "../../services/ui-mode";
+import { visuallyHidden } from "../../styles/visually-hidden";
 
 export const EMPTY_VALUE = "\u2014";
 
@@ -589,8 +590,8 @@ export class AdminPage extends LiveLitElement {
     const upcoming = this.upcomingAgreements.get(key);
     return html`
       <tr>
-        <td>${label}</td>
-        <td>
+        <td data-label=${getCopy("type")}>${label}</td>
+        <td data-label=${getCopy("enforced-agreement")}>
           ${id
             ? this.renderAgreementChip(
                 id,
@@ -598,7 +599,7 @@ export class AdminPage extends LiveLitElement {
               )
             : getCopy("none")}
         </td>
-        <td>
+        <td data-label=${getCopy("upcoming-agreements")}>
           ${!id
             ? EMPTY_VALUE
             : upcoming === undefined
@@ -644,15 +645,23 @@ export class AdminPage extends LiveLitElement {
                   ${unitFees.map(
                     unitFee => html`
                       <tr>
-                        <td>${unitSymbol(units, unitFee.unit_index)}</td>
-                        <td>${formatFeePercent(unitFee.spender_pay_percent)}%</td>
-                        <td>
+                        <td data-label=${getCopy("unit")}>
+                          ${unitSymbol(units, unitFee.unit_index)}
+                        </td>
+                        <td data-label=${getCopy("fee-rate")}>
+                          ${formatFeePercent(unitFee.spender_pay_percent)}%
+                        </td>
+                        <td data-label=${getCopy("fee-cap-per-transaction")}>
                           ${unitFee.fee_cap
                             ? this.unitAmount(unitFee.fee_cap, unitFee.unit_index, units)
                             : getCopy("no-fee-cap")}
                         </td>
-                        <td>${this.unitAmount(unitFee.fee_trigger, unitFee.unit_index, units)}</td>
-                        <td>${this.renderAgentList(unitFee.exempt_agents)}</td>
+                        <td data-label=${getCopy("fee-collected-when-owed-reaches")}>
+                          ${this.unitAmount(unitFee.fee_trigger, unitFee.unit_index, units)}
+                        </td>
+                        <td data-label=${getCopy("fee-exempt-agents")}>
+                          ${this.renderAgentList(unitFee.exempt_agents)}
+                        </td>
                       </tr>
                     `
                   )}
@@ -710,13 +719,15 @@ export class AdminPage extends LiveLitElement {
                         ${predecessors.map(
                           predecessor => html`
                             <tr>
-                              <td>${this.renderHash(encodeHashToBase64(predecessor.dna_hash))}</td>
-                              <td>
+                              <td data-label=${getCopy("accepted-predecessor")}>
+                                ${this.renderHash(encodeHashToBase64(predecessor.dna_hash))}
+                              </td>
+                              <td data-label=${getCopy("predecessor-closing-notaries")}>
                                 ${this.renderAgentList(
                                   predecessor.notaries.map(encodeHashToBase64)
                                 )}
                               </td>
-                              <td>
+                              <td data-label=${getCopy("signatures-required")}>
                                 ${fillCopy("threshold-of-count", {
                                   threshold: String(predecessor.threshold),
                                   count: String(predecessor.notaries.length),
@@ -2603,6 +2614,68 @@ export class AdminPage extends LiveLitElement {
       }
       .agreements-table tr:not(:last-child) td {
         border-bottom: 1px solid var(--sl-color-neutral-600);
+      }
+      @media (max-width: 600px) {
+        .agreements-table,
+        .agreements-table tbody,
+        .agreements-table tr,
+        .agreements-table td {
+          display: block;
+        }
+        .agreements-table,
+        .vn-global-panel-grid .agreements-table {
+          background: none;
+          box-shadow: none;
+          border-radius: 0;
+        }
+        .agreements-table thead {
+          ${visuallyHidden}
+        }
+        .agreements-table tbody tr {
+          background: var(--sl-color-neutral-800);
+          border-radius: 8px;
+          padding: 4px 12px;
+        }
+        .agreements-table tbody tr td:first-child {
+          display: block;
+          font-weight: 600;
+        }
+        .agreements-table tbody tr td:first-child::before {
+          content: none;
+        }
+        .agreements-table tbody tr + tr {
+          margin-top: 8px;
+        }
+        .agreements-table tbody tr td {
+          display: grid;
+          grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+          gap: 12px;
+          align-items: center;
+          padding: 8px 0;
+        }
+        .agreements-table tr td:not(:last-child) {
+          border-bottom: 1px solid var(--sl-color-neutral-600);
+        }
+        .agreements-table tr td:last-child,
+        .vn-global-panel-grid .agreements-table tr td:last-child {
+          border-bottom: none;
+        }
+        .vn-global-panel-grid .agreements-table td {
+          border-right: none;
+        }
+        .agreements-table td::before {
+          content: attr(data-label);
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--sl-color-neutral-300);
+        }
+        .tab-panel {
+          padding: 0 0.5rem;
+        }
+        .admin-network-tab-shell,
+        .vn-global-panel-grid .tool-section {
+          padding: var(--sl-spacing-medium);
+        }
       }
       .agreement-chip {
         display: flex;

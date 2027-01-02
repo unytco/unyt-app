@@ -43,7 +43,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=TAURI_CONFIG");
     println!("cargo:rerun-if-changed=tauri.conf.json");
     println!("cargo:rerun-if-changed=build/identity.rs");
-    println!("cargo:rerun-if-changed=../Cargo.lock");
+    println!("cargo:rerun-if-changed=Cargo.lock");
 
     // With an app manifest, Tauri checks every app command against the capabilities and
     // refuses one this list leaves out.
@@ -80,15 +80,16 @@ fn main() {
         "quit_app",
         "take_open_links",
         "restart_app",
+        "save_text_file",
         "install_update",
+        "move_task_to_back",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("tauri-build failed");
 }
 
 fn extract_holochain_version() -> Option<String> {
-    // Try to read Cargo.lock from parent directory
-    let cargo_lock_path = Path::new("../Cargo.lock");
+    let cargo_lock_path = Path::new("Cargo.lock");
 
     let contents = fs::read_to_string(cargo_lock_path).ok()?;
 

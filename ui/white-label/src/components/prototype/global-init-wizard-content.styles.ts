@@ -419,6 +419,7 @@ export const globalInitWizardContentStyles = css`
       border-bottom: 1px solid var(--sl-color-neutral-700);
       width: 100% !important;
       min-height: 32px;
+      color: var(--sl-color-neutral-0);
     }
 
     .units-table td:last-child {

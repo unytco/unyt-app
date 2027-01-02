@@ -13,10 +13,12 @@ import "./steps/step1";
 import { sharedStyles } from "../../../styles/global-css";
 import { customStyles } from "../../../styles/custom-css";
 import { getCopy } from "../../../copy/copy";
-import { toUserError } from "../../../utils/formatters";
+import { localDateStamp, toUserError } from "../../../utils/formatters";
 import { connectionService } from "../../../services";
 import { LOCAL_DRAFTS_FOLDER } from "../local-drafts-folder";
 import "../../common/wizard-frame";
+import { renderSaveNotice } from "../../common/save-notice-alert";
+import { exportJson, type SaveNotice } from "../../../utils/save-notice";
 import type { WizardNavStep } from "../../common/wizard-step-nav";
 import "../../common/wizard-step-nav";
 
@@ -29,6 +31,7 @@ export class AgreementWizard extends LitElement {
   @state() private error: string | null = null;
   @state() private creating: boolean = false;
   @state() private toastMessage: [string, string] | false = false;
+  @state() private _saveNotice: SaveNotice | null = null;
   @property({ type: Object, attribute: false }) client!: AppClient;
 
   /**
@@ -148,20 +151,10 @@ export class AgreementWizard extends LitElement {
     }
   }
 
-  downloadJson(): void {
+  async downloadJson(): Promise<void> {
     if (!this.draft) return;
-
-    const json = JSON.stringify(this.draft, null, 2);
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `agreement-design-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    this._saveNotice = null;
+    this._saveNotice = await exportJson(`agreement-design-${localDateStamp()}.json`, this.draft);
   }
 
   async createAgreement(): Promise<void> {
@@ -387,6 +380,7 @@ export class AgreementWizard extends LitElement {
           .disabledByKey=${this._agreementNavDisabled()}
           @step-select=${this._onWizardStepSelect}
         ></wizard-step-nav>
+        ${renderSaveNotice(this._saveNotice, () => (this._saveNotice = null))}
         ${this.renderContent()}
         <div slot="footer">
           <div class="button-group">
@@ -429,14 +423,11 @@ export class AgreementWizard extends LitElement {
         display: contents;
       }
 
-      /* Slotted header row: title on the left, action buttons on the right.
-         The wizard-frame's wizard-header already sets flex + space-between, but
-         since slot content is treated as a single flex item, we have to make
-         this wrapper itself flex with space-between to actually separate the
-         title from the action cluster. */
+      /* wizard-header lays out the slotted row as one flex item, so the row spaces its own children. */
       .header-row {
         display: flex;
         flex: 1;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: var(--sl-spacing-small);
@@ -452,9 +443,9 @@ export class AgreementWizard extends LitElement {
 
       .header-row .actions {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--sl-spacing-small);
-        flex-shrink: 0;
       }
 
       .loading-container {

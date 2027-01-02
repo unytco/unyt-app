@@ -1003,6 +1003,22 @@ export class SelectContact extends SignalWatcher(LitElement) {
         overflow: hidden;
       }
 
+      /* The field shows a slice of a pasted key; at phone width the whole key shows under it. */
+      .full-key {
+        display: none;
+        margin-top: 0.25rem;
+        font-family: var(--sl-font-mono);
+        font-size: var(--sl-font-size-x-small);
+        color: var(--sl-color-neutral-600);
+        word-break: break-all;
+      }
+
+      @media (max-width: 425px) {
+        .full-key {
+          display: block;
+        }
+      }
+
       .inline-warning {
         display: flex;
         align-items: flex-start;
@@ -1575,6 +1591,11 @@ export class SelectContact extends SignalWatcher(LitElement) {
           </div>
         </div>
       </sl-dropdown>
+      ${validatePubkey(this._currentInput.trim())
+        ? html`<div class="full-key" data-testid="unyt-recipient-full-key">
+            ${this._currentInput.trim()}
+          </div>`
+        : ""}
       ${hasNoNetworkContacts
         ? html`
             <div

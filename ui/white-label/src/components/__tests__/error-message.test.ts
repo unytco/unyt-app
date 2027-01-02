@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -20,9 +21,13 @@ import { describeThrown } from "../../utils/formatters";
 
 const PORTAL_ID = "unyt-error-message-portal";
 
-async function show(toastMessage: [string, string]): Promise<HTMLElement> {
+async function show(
+  toastMessage: [string, string],
+  variant: "error" | "success" | "warning" = "error"
+): Promise<HTMLElement> {
   const el: any = document.createElement("error-message");
   el.toastMessage = toastMessage;
+  el.variant = variant;
   document.body.appendChild(el);
   await el.updateComplete;
   return document.getElementById(PORTAL_ID) as HTMLElement;
@@ -63,4 +68,18 @@ describe("the error banner", () => {
     expect(portal.querySelector(".banner-body")).toBeNull();
     expect(portal.querySelector("sl-icon-button")).toBeNull();
   });
+
+  it.each(["success", "warning", "error"] as const)(
+    "draws the %s banner in the app font, with an icon the app ships",
+    async variant => {
+      const portal = await show(["Saved history.csv", ""], variant);
+
+      const banner = portal.querySelector('[data-testid="unyt-error-message"]') as HTMLElement;
+      expect(getComputedStyle(banner).fontFamily).toContain("Inter");
+      const icon = banner.querySelector("sl-icon")!;
+      expect(icon.getAttribute("library")).toBe("material");
+      const svg = `../../../public/assets/icons/material/outlined/${icon.getAttribute("name")}.svg`;
+      expect(existsSync(new URL(svg, import.meta.url))).toBe(true);
+    }
+  );
 });

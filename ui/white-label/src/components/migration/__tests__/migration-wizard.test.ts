@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { pressBack } from "../../../__test-utils__/back-press";
+
+vi.mock("../../../utils/platform", async importOriginal => ({
+  ...(await importOriginal<object>()),
+  onBackPress: (await import("../../../__test-utils__/back-press")).onBackPress,
+}));
 import { getCopy } from "../../../copy/copy";
 import { clickAndSettle } from "../../../__test-utils__/settle";
+import { inFlight } from "../../../__test-utils__/dialog-driving";
 
 /**
  * Component/integration tests for the migration banner + close-ceremony wizard
@@ -393,6 +400,39 @@ describe("migration-wizard (close ceremony)", () => {
   function query(el: any, testid: string): HTMLElement | null {
     return el.shadowRoot.querySelector(`[data-testid="${testid}"]`);
   }
+
+  it("closes on Android back, but not while a network checks or closes", async () => {
+    const prepared = inFlight<typeof PREP>();
+    prepareCloseMock.mockReturnValueOnce(prepared.promise);
+    scriptCeremony([
+      { kind: "contacted", notary: "N1" },
+      { kind: "approved", notary: "N1" },
+      { kind: "contacted", notary: "N2" },
+      { kind: "approved", notary: "N2" },
+    ]);
+    const el = await mountWizard();
+    el._closeMinSpinnerMs = 120;
+    const closed = vi.fn();
+    el.addEventListener("close", closed);
+    query(el, "unyt-migration-begin")!.click();
+    await flush();
+    await nextFrame(el);
+    query(el, "unyt-migration-close-network")!.click();
+    await flush();
+
+    expect(el.runs[0].status).toBe("checking");
+    expect(pressBack()).toBe(true);
+    prepared.settle(PREP);
+    await flush(6);
+    expect(el.runs[0].status).toBe("closing");
+    expect(pressBack()).toBe(true);
+    expect(closed).not.toHaveBeenCalled();
+
+    await new Promise(r => setTimeout(r, 200));
+    await nextFrame(el);
+    expect(pressBack()).toBe(true);
+    expect(closed).toHaveBeenCalledOnce();
+  });
 
   it("starts on the intro with every pending network listed and no rail yet", async () => {
     const el = await mountWizard();

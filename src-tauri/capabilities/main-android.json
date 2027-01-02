@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "main-android-capability",
+  "description": "The main window's back button on Android",
+  "windows": ["main"],
+  "platforms": ["android"],
+  "permissions": ["allow-move-task-to-back"]
+}

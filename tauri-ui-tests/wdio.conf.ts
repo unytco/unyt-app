@@ -7,8 +7,8 @@ const tauriConf = JSON.parse(
   readFileSync(path.resolve(__dirname, "..", "src-tauri", "tauri.conf.json"), "utf8")
 );
 // The REAL app binary, produced by `yarn tauri build --debug --no-bundle`
-// (run inside `nix develop`), which names it after mainBinaryName. The cargo workspace target dir
-// is at the unyt repo root (not src-tauri/), so the binary lands in ../target/debug/. See README.md.
+// (run inside `nix develop`), which names it after mainBinaryName. .cargo/config.toml builds the
+// app into the repo root's target/, so the binary lands in ../target/debug/. See README.md.
 const application = path.resolve(__dirname, "..", "target", "debug", tauriConf.mainBinaryName);
 const tauriDriverBin = path.resolve(os.homedir(), ".cargo", "bin", "tauri-driver");
 

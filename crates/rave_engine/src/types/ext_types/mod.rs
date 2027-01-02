@@ -119,3 +119,6 @@ pub struct AllianceSnapshot {
     /// SUM).
     pub validated_agents_count: u32,
 }
+
+#[cfg(test)]
+mod app_wire;

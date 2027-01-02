@@ -68,11 +68,13 @@ export class RuntimeBootView extends SignalWatcher(LitElement) {
         width: 100%;
       }
 
+      /* Isolated so the boot screen's own layers, such as the stats bar, stay under app dialogs. */
       :host([viewmode="main"]) {
         position: relative;
         top: auto;
         left: auto;
         z-index: auto;
+        isolation: isolate;
         border-radius: 12px;
         overflow: hidden;
       }
@@ -96,7 +98,27 @@ export class RuntimeBootView extends SignalWatcher(LitElement) {
         text-align: center;
       }
 
+      /* The splash status line's place under the ring: top matches .boot-container boot-status-display. */
+      .below-ring {
+        position: absolute;
+        top: calc(44% + 120px);
+        left: 0;
+        width: 100%;
+        padding: 0 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        z-index: 5;
+      }
+
+      .below-ring boot-status-display {
+        position: static;
+        --boot-status-min-height: 0;
+      }
+
       .retry-button {
+        min-height: 44px;
         padding: 0.6rem 1.6rem;
         border: 1px solid rgba(255, 255, 255, 0.25);
         border-radius: 6px;
@@ -213,18 +235,20 @@ export class RuntimeBootView extends SignalWatcher(LitElement) {
         <div class="translucent-overlay"></div>
         <div class="boot-container">
           <boot-logo-ring></boot-logo-ring>
-          <boot-status-display
-            .status=${{
-              status: RUNTIME_STATUS.ERROR,
-              data: `${getCopy("boot-network-authorization-failed")} ${
-                s.data?.error || getCopy("unknown-error")
-              }`,
-            }}
-            .viewMode=${this.viewMode}
-          ></boot-status-display>
-          <div class="preload-timeout">
-            <div class="preload-timeout-message">${getCopy("boot-agent-key-blocked")}</div>
-            <button class="retry-button" @click=${this._handleRetry}>${getCopy("retry")}</button>
+          <div class="below-ring">
+            <boot-status-display
+              .status=${{
+                status: RUNTIME_STATUS.ERROR,
+                data: `${getCopy("boot-network-authorization-failed")} ${
+                  s.data?.error || getCopy("unknown-error")
+                }`,
+              }}
+              .viewMode=${this.viewMode}
+            ></boot-status-display>
+            <div class="preload-timeout">
+              <div class="preload-timeout-message">${getCopy("boot-agent-key-blocked")}</div>
+              <button class="retry-button" @click=${this._handleRetry}>${getCopy("retry")}</button>
+            </div>
           </div>
         </div>
       `;
@@ -235,16 +259,18 @@ export class RuntimeBootView extends SignalWatcher(LitElement) {
         <div class="translucent-overlay"></div>
         <div class="boot-container">
           <boot-logo-ring></boot-logo-ring>
-          <div class="preload-timeout">
-            <div class="preload-timeout-message">${getCopy("boot-network-unreachable")}</div>
-            <button
-              class="retry-button"
-              data-testid="unyt-network-unreachable-retry"
-              ?disabled=${this._networkRetrying}
-              @click=${this._handleNetworkRetry}
-            >
-              ${this._networkRetrying ? getCopy("retrying") : getCopy("retry")}
-            </button>
+          <div class="below-ring">
+            <div class="preload-timeout">
+              <div class="preload-timeout-message">${getCopy("boot-network-unreachable")}</div>
+              <button
+                class="retry-button"
+                data-testid="unyt-network-unreachable-retry"
+                ?disabled=${this._networkRetrying}
+                @click=${this._handleNetworkRetry}
+              >
+                ${this._networkRetrying ? getCopy("retrying") : getCopy("retry")}
+              </button>
+            </div>
           </div>
         </div>
       `;

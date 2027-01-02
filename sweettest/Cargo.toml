@@ -9,9 +9,6 @@ futures = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true }
 env_logger = { workspace = true }
-# `sweettest` is the SweetConductor test scaffolding; it is enabled here (not on the
-# workspace dep) so it only compiles into this test crate, never into the shipped
-# src-tauri binary.
 holochain = { workspace = true, features = ["sweettest"] }
 holochain_client = { workspace = true }
 holochain_nonce = { workspace = true }

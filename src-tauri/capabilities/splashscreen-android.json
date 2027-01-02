@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "splashscreen-android-capability",
+  "description": "The boot screen's back button on Android",
+  "windows": ["splashscreen"],
+  "platforms": ["android"],
+  "permissions": [
+    "core:app:allow-register-listener",
+    "core:app:allow-remove-listener",
+    "allow-move-task-to-back"
+  ]
+}

@@ -1070,6 +1070,42 @@ export class AgentDropdown extends LiveLitElement {
         .dropdown-inner {
           padding: 16px;
         }
+
+        .unit-cards-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+
+        .unit-card {
+          width: auto;
+          padding: 10px;
+        }
+
+        .unit-card-header {
+          font-size: 14px;
+        }
+
+        .unit-card-row {
+          flex-wrap: wrap;
+          column-gap: 6px;
+        }
+
+        .unit-card-value {
+          min-width: 0;
+          margin-left: auto;
+        }
+
+        /* A 44px tall hit area around each 28px chip. */
+        .sort-btn {
+          position: relative;
+        }
+
+        .sort-btn::after {
+          content: "";
+          position: absolute;
+          inset: -8px -2px;
+        }
       }
     `,
   ];

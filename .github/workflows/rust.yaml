@@ -106,6 +106,9 @@ jobs:
         # entries never push main's out of GitHub's 10 GB cache limit.
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: |
+            . -> target
+            src-tauri -> target
           cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -116,7 +119,7 @@ jobs:
         run: make ci-fmt-check
 
       - name: Run cargo clippy
-        run: make ci-clippy
+        run: make ci-clippy APP_TARGET_DIR=src-tauri/target
   test:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.changed != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
@@ -153,7 +156,7 @@ jobs:
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
       - name: Install Tauri system dependencies
-        # Same reasoning as the lint job: `cargo test --workspace` builds
+        # Same reasoning as the lint job: `make ci-test` builds
         # src-tauri, which needs the webkit / glib / gtk / soup system libs.
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
@@ -181,6 +184,9 @@ jobs:
         # Apart from the lint job's key, see the comment there.
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: |
+            . -> target
+            src-tauri -> target
           shared-key: rust-ci
           cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -207,7 +213,7 @@ jobs:
           echo "::group::Disk before cargo test"
           df -h /
           echo "::endgroup::"
-          make ci-test
+          make ci-test APP_TARGET_DIR=src-tauri/target
 
       - name: Disk after build
         # `if: always()` so we still get the post-mortem snapshot when

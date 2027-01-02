@@ -4,6 +4,7 @@ import { fillCopy, getCopy } from "../../copy/copy";
 import { getLocale } from "../../copy/locale-store";
 import { accountCardStyles } from "../../styles/account-card.styles";
 import type { AccountCheckState } from "../../types/runtime";
+import { isAndroid } from "../../utils/platform";
 import "../agent-key-backup-modal";
 import type { AgentKeyBackupModal } from "../agent-key-backup-modal";
 
@@ -80,13 +81,15 @@ export class AccountCheckView extends LitElement {
     }
     const screen = SCREENS[this.state];
     const line = screen.line(this.secs);
+    // Android apps offer no Quit: Back or Home sends the app to the background.
+    const actions = screen.actions.filter(([action]) => action !== "quit" || !isAndroid());
     return html`
       <section class="card" aria-labelledby="check-title">
         <h2 id="check-title">${screen.title()}</h2>
         ${line ? html`<p class="note">${line}</p>` : nothing}
         ${this.error ? html`<p class="note error" role="alert">${this.error}</p>` : nothing}
         <div class="actions">
-          ${screen.actions.map(
+          ${actions.map(
             ([action, label], i) =>
               html`<button
                 class=${i === 0 ? "primary" : "secondary"}

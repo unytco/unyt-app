@@ -14,6 +14,8 @@ use tokio::sync::{mpsc, Mutex, MutexGuard};
 use tokio::time::Instant;
 
 use crate::runtime::status::{CheckState, EnvRuntimeStatus, EnvStatusManager, StatusSink};
+// calls.rs reads super::zome_types, which sweettest points at the DNA's own types.
+use crate::zome_types;
 use calls::{network_verdict, FirstSeqs, ZomeCaller};
 use verdict::{worst, Verdict};
 
@@ -285,9 +287,8 @@ impl ZomeCaller for RuntimeCaller {
 mod tests {
     use super::*;
     use crate::runtime::status::{RestoreFailure, RestoreStep};
+    use crate::zome_types::{AgentSlice, ChainStanding, UnitMap};
     use holochain::prelude::*;
-    use rave_engine::types::ext_types::{AgentSlice, ChainStanding};
-    use rave_engine::types::UnitMap;
     use std::collections::VecDeque;
     use std::sync::Mutex as StdMutex;
 

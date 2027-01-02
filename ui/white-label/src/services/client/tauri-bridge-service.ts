@@ -1,5 +1,5 @@
 import { Signal } from "@tnesh-stack/signals";
-import { listen, UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { RuntimeStatus, RUNTIME_STATUS, BACKEND_COMMANDS } from "../../types/runtime";
 import { isTauriContext } from "../../utils/conts";
@@ -47,7 +47,9 @@ class TauriBridgeService {
   private _initPromise: Promise<void> | null = null;
 
   constructor() {
-    this.init();
+    this.init().catch(e =>
+      console.error("TauriBridgeService: not every runtime event is heard:", e)
+    );
   }
 
   public init(): Promise<void> {
@@ -59,20 +61,27 @@ class TauriBridgeService {
     return this._initPromise;
   }
 
+  /** The status check runs even when a listener could not be added, since it alone reaches
+   * `backendReady` on a cold start. */
   private async _doInit() {
-    // Listen for runtime status updates
+    try {
+      await this._listen();
+    } finally {
+      this.checkInitialStatus();
+    }
+  }
+
+  private async _listen() {
     this._unlistenStatus = await listen<RuntimeStatus>("runtime://status-update", event => {
       console.debug("TauriBridgeService: Backend status update:", event.payload);
       this.updateStatus(event.payload);
     });
 
-    // Listen for backend ready event
     this._unlistenReady = await listen<number>("backend-ready", event => {
       console.info("TauriBridgeService: Backend is READY on port:", event.payload);
       this.handleBackendReady(event.payload);
     });
 
-    // Listen for conductor disconnection (terminal -- heartbeat gave up)
     this._unlistenDisconnected = await listen("runtime://conductor-disconnected", () => {
       console.warn("TauriBridgeService: Conductor crashed (heartbeat gave up).");
       connectionService.handleConductorCrash();
@@ -84,7 +93,7 @@ class TauriBridgeService {
       });
     });
 
-    // Listen for heartbeat health updates (healthy / disconnected / recovered / crashed)
+    // Health is healthy, disconnected, recovered or crashed.
     this._unlistenHealth = await listen<string>("runtime://conductor-health", event => {
       const health = event.payload;
       console.debug("TauriBridgeService: Conductor health:", health);
@@ -94,11 +103,8 @@ class TauriBridgeService {
           status: { status: RUNTIME_STATUS.CONDUCTOR_DISCONNECTED },
         });
       } else if (health === "recovered") {
-        // Mark the conductor healthy again, but do NOT force READY: the backend emits a
-        // status-update carrying the RESTORED pre-disconnect status (Ready, or a
-        // first-run NetworkSetupRequired), which the status-update listener above
-        // applies. Forcing READY here would bump a first-run user onto the empty
-        // dashboard — the B78-via-heartbeat regression.
+        // Not READY: a status-update follows with the status from before the disconnect, and
+        // READY would put a first-run user on the empty dashboard.
         this.state.set({
           ...this.state.get(),
           backendReady: true,
@@ -106,14 +112,11 @@ class TauriBridgeService {
       }
     });
 
-    // Listen for force-go-home (emitted when an active app is disabled/uninstalled)
+    // Rust emits this when a network is uninstalled.
     this._unlistenForceGoHome = await listen<string>("runtime://force-go-home", event => {
       console.info("TauriBridgeService: force-go-home for app:", event.payload);
       sessionManager.goHome();
     });
-
-    // Proactive check
-    this.checkInitialStatus();
   }
 
   /**

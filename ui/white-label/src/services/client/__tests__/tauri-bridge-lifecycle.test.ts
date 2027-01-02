@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { RUNTIME_STATUS } from "../../../types/runtime";
 import { PAST_UNLOCK_STATUSES, tauriBridgeService } from "../tauri-bridge-service";
 import { connectionService } from "../connection-service";
@@ -263,6 +264,16 @@ describe("checkInitialStatus", () => {
     await pending;
 
     expect(invokeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs even when a runtime listener could not be added", async () => {
+    vi.mocked(listen).mockRejectedValueOnce(new Error("IPC unavailable"));
+    invokeMock.mockResolvedValue({ status: RUNTIME_STATUS.READY });
+
+    await expect(tauriBridgeService.init()).rejects.toThrow("IPC unavailable");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(tauriBridgeService.state.get().backendReady).toBe(true);
   });
 
   it("a pre-unlock answer settles the check, leaving the status listener to carry it", async () => {

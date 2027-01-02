@@ -45,8 +45,9 @@ jobs:
           sed -i "s/^version = \"$old_re\"$/version = \"$VERSION\"/" Cargo.toml src-tauri/Cargo.toml
           # In place, not through jq, which would reformat the whole file.
           sed -i "s/^  \"version\": \"$old_re\",$/  \"version\": \"$VERSION\",/" src-tauri/tauri.conf.json
-          # Only the workspace crates' entries: a dependency already in the lock is never upgraded.
+          # Only each workspace's own entries: a dependency already in either lock is never upgraded.
           cargo update --workspace
+          cargo update --workspace --manifest-path src-tauri/Cargo.toml
 
           # A -dev version is a throwaway build, so the changelog keeps collecting under Unreleased.
           if [[ "$VERSION" != *-dev.* ]]; then
@@ -59,10 +60,10 @@ jobs:
 
           [ "$(scripts/check-version.sh)" = "$VERSION" ]
           # The bump touches the version lines and nothing else.
-          unexpected="$(git diff -U0 -- Cargo.lock | grep '^[-+][^-+]' |
+          unexpected="$(git diff -U0 -- Cargo.lock src-tauri/Cargo.lock | grep '^[-+][^-+]' |
             grep -vxF -e "-version = \"$old\"" -e "+version = \"$VERSION\"" || true)"
           if [ -n "$unexpected" ]; then
-            echo "::error::cargo update changed more than the workspace versions in Cargo.lock:"
+            echo "::error::cargo update changed more than the workspace versions in the locks:"
             echo "$unexpected"
             exit 1
           fi

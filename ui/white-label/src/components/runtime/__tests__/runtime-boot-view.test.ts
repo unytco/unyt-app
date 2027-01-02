@@ -113,6 +113,15 @@ describe("runtime-boot-view in the splash window shows only the boot screens", (
     });
     expect(el.shadowRoot.querySelector("joining-view")).toBeTruthy();
   });
+
+  it("keeps its connection footer clear of the navigation bar", async () => {
+    document.documentElement.style.setProperty("--app-safe-area-bottom", "48px");
+    const el = await mountInSplash({ status: RUNTIME_STATUS.LAIR_READY, data: {} });
+
+    const footer = el.shadowRoot.querySelector("network-stats-bar");
+    expect(getComputedStyle(footer).bottom).toBe("calc(20px + 48px)");
+    document.documentElement.style.removeProperty("--app-safe-area-bottom");
+  });
 });
 
 describe("runtime-boot-view resumes only the hc-auth join it recorded", () => {

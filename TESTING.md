@@ -10,10 +10,11 @@
 | Sweettest | Whole DNA flows on real ephemeral conductors, in full arc and zero arc. The final word on backend behavior. | `sweettest/tests/` |
 | Tauri UI | The real built app driven through `tauri-driver` with the conductor mocked: every flow inside the app. Not backend correctness. | `tauri-ui-tests/specs/mocked-*.test.ts`, `tauri-ui-tests/specs/*-quickstart.test.ts` |
 | Real-app smoke | Its own specs, driven the same way on a real conductor: the app boots, onboards, creates a network and sends an outside link to the browser. Not journeys inside the app. | The specs `test:smoke` lists in `tauri-ui-tests/package.json` |
+| iOS Simulator boot | The app built for the iOS Simulator boots there, zero arc, to its first screen with the conductor running. Nothing after that screen. | `scripts/ios-sim-boot.sh` |
 
 ## Narrower runs
 
-- One crate: `cargo test -p <crate>`. The zome crates need `--features transactor_integrity/test-utils`.
+- One crate: `cargo test -p <crate>`. The zome crates need `--features transactor_integrity/test-utils`. The app is a workspace of its own: `cargo test --manifest-path src-tauri/Cargo.toml`.
 - Sweettest: `make test-full` or `make test-zero` runs one arc mode, and the full one also runs the tests that take no arc mode. `make test-shard ARC=full SHARD=1` runs one of the four shards CI splits an arc into. `make test-debug TEST=<substring>` adds backtraces and debug logs.
 - One Vitest file: `cd ui/white-label && npx vitest run <path>`. Watch mode: `cd ui/white-label && yarn test:watch`.
 - Tauri UI: one tier, one scenario or one spec, as [`tauri-ui-tests/README.md`](tauri-ui-tests/README.md) says.

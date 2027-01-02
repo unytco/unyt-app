@@ -81,7 +81,7 @@ When the app starts, its own environment can replace `UNYT_JOINING_SERVICE_URL` 
 
 `VITE_DEV_FEATURES_ENABLED=true` builds in the developer paths: the Prototype password prompt, the modes above Basic, and Ctrl+Shift+L on the network screens. Any other value leaves them out, and a saved mode then reads as Basic. The app's environment at start cannot change it.
 
-Android targets run from the Android shell, `nix develop .#androidDev`: `make build-android` (debug) / `make build-android-release`.
+Android targets run from the Android shell, `nix develop .#androidDev`: `make build-android` (debug) / `make build-android-release`. Both build for aarch64 and x86_64. `ANDROID_TARGETS=x86_64` builds for an emulator only.
 
 ### Packaging the webhapp
 

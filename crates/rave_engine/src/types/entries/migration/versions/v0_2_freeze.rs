@@ -6,6 +6,7 @@ use super::v0_2::{
     CloseCheckResponse, CommittedClose, MigrationInitRequest, NotarySignature,
     OpenedAgreementState, PrepareCloseResponse, SummaryState, SummaryStatePayload, SummaryTx,
 };
+use crate::test_support::fixture::entries;
 use crate::types::{CarryForwardUnits, UnitMap};
 use hdi::prelude::*;
 use hdk::prelude::{
@@ -367,21 +368,7 @@ fn cases() -> Vec<Case> {
 }
 
 fn frozen() -> BTreeMap<&'static str, &'static str> {
-    let mut entries = BTreeMap::new();
-    for line in FROZEN
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-    {
-        let (name, encoded) = line
-            .split_once(" = ")
-            .unwrap_or_else(|| panic!("malformed line in v0_2.frozen: {line}"));
-        assert!(
-            entries.insert(name, encoded).is_none(),
-            "v0_2.frozen lists {name} twice"
-        );
-    }
-    entries
+    entries(FROZEN, "v0_2.frozen")
 }
 
 #[test]

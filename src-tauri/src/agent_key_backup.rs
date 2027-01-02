@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 
 use holochain::prelude::AgentPubKey;
 use secrecy::{ExposeSecret, SecretString};
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
 use tauri_plugin_fs::FilePath;
 use tauri_plugin_holochain::vec_to_locked;
 
 use crate::command_error::CommandError;
 use crate::runtime::boot::lair::locked_passphrase;
+use crate::save_file;
 use crate::utils::holochain::try_runtime;
 use crate::utils::owner_only;
 
@@ -64,13 +65,14 @@ pub async fn export_agent_key(
     let keystore =
         crate::runtime::boot::lair::unlocked_keystore().map_err(CommandError::Keystore)?;
     let agent_key = current_agent_key(&app_handle).map_err(CommandError::Keystore)?;
+    let picked = save_path_override(cfg!(debug_assertions), std::env::var_os(SAVE_PATH_VAR));
     tauri::async_runtime::spawn_blocking(move || {
         export(
             &keystore.dir,
             keystore.has_passphrase,
             &agent_key,
             &passphrase,
-            |proposed_name, file| save(&app_handle, proposed_name, file),
+            |proposed_name, file| save(&app_handle, picked, proposed_name, file),
             flag_root().as_deref(),
         )
     })
@@ -124,61 +126,40 @@ fn export(
 }
 
 /// `None` when the dialog is cancelled.
-fn save(
-    app_handle: &AppHandle,
+fn save<R: Runtime>(
+    app_handle: &AppHandle<R>,
+    picked: Option<PathBuf>,
     proposed_name: &str,
     file: &[u8],
 ) -> std::io::Result<Option<String>> {
-    let Some(target) = save_target(app_handle, proposed_name) else {
-        return Ok(None);
-    };
-    write_target(app_handle, &target, file)?;
-    Ok(Some(
-        file_name(&target).unwrap_or_else(|| proposed_name.to_string()),
-    ))
+    save_file::save_to(
+        || save_target(app_handle, picked, proposed_name),
+        |target, bytes| save_file::write(app_handle, target, bytes),
+        proposed_name,
+        file,
+    )
 }
 
-fn save_target(app_handle: &AppHandle, proposed_name: &str) -> Option<FilePath> {
-    let debug_build = cfg!(debug_assertions);
-    if let Some(path) = save_path_override(debug_build, std::env::var_os(SAVE_PATH_VAR)) {
+fn save_target<R: Runtime>(
+    app_handle: &AppHandle<R>,
+    picked: Option<PathBuf>,
+    proposed_name: &str,
+) -> Option<FilePath> {
+    if let Some(path) = picked {
         return Some(FilePath::Path(path));
     }
-    use tauri_plugin_dialog::DialogExt;
-    app_handle
-        .dialog()
-        .file()
-        .set_title("Export Agent Key")
-        .set_file_name(proposed_name)
-        .add_filter("Unyt agent key backup", &[file::EXTENSION])
-        .blocking_save_file()
+    save_file::choose(
+        app_handle,
+        Some("Export Agent Key"),
+        proposed_name,
+        Some(("Unyt agent key backup", file::EXTENSION)),
+    )
 }
 
 fn save_path_override(debug_build: bool, value: Option<OsString>) -> Option<PathBuf> {
     value
         .filter(|value| debug_build && !value.is_empty())
         .map(PathBuf::from)
-}
-
-/// The path of a file the dialog returned. An Android content URI has none.
-pub fn local_path(target: &FilePath) -> Option<PathBuf> {
-    target.clone().into_path().ok()
-}
-
-fn file_name(target: &FilePath) -> Option<String> {
-    local_path(target)?.file_name()?.to_str().map(str::to_owned)
-}
-
-/// A content URI is written in place, so only a path gets the atomic write.
-fn write_target(app_handle: &AppHandle, target: &FilePath, file: &[u8]) -> std::io::Result<()> {
-    if let Some(path) = local_path(target) {
-        return write_owner_only(&path, file);
-    }
-    use tauri_plugin_fs::{FsExt, OpenOptions};
-    let mut options = OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    let mut handle = app_handle.fs().open(target.clone(), options)?;
-    handle.write_all(file)?;
-    handle.sync_all()
 }
 
 /// Writes through a synced sibling file renamed over `path`, so a failed write leaves
@@ -363,6 +344,7 @@ pub(crate) mod tests {
             .is_err());
         let today = chrono::Local::now().date_naive().format("%Y-%m-%d");
         let target = device.path().join("saved.unytkey");
+        let app = tauri::test::mock_app();
 
         let outcome = tokio::task::block_in_place(|| {
             export(
@@ -372,8 +354,7 @@ pub(crate) mod tests {
                 &secret(PASSPHRASE),
                 |proposed_name, file| {
                     assert_eq!(proposed_name, format!("unyt-agent-key-v1-{today}.unytkey"));
-                    write_owner_only(&target, file)?;
-                    Ok(Some("saved.unytkey".into()))
+                    save(app.handle(), Some(target.clone()), proposed_name, file)
                 },
                 Some(device.path()),
             )
@@ -426,6 +407,7 @@ pub(crate) mod tests {
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&target), 0o600);
             assert_eq!(mode(&landed), 0o700);
             assert!(landed.join(STORE_SIDECARS[0]).exists());
             for file in std::fs::read_dir(&landed).unwrap() {
@@ -593,29 +575,5 @@ pub(crate) mod tests {
             );
             assert_eq!(std::fs::read(&path).unwrap(), b"LAST");
         }
-    }
-
-    #[test]
-    fn only_a_content_uri_is_written_through_plugin_fs() {
-        let uri = FilePath::Url(
-            tauri::Url::parse(
-                "content://com.android.externalstorage.documents/document/primary%3Abackup.unytkey",
-            )
-            .unwrap(),
-        );
-        assert_eq!(local_path(&uri), None);
-        assert_eq!(file_name(&uri), None);
-
-        let path = FilePath::Path(PathBuf::from("/home/ana/backup.unytkey"));
-        assert_eq!(
-            local_path(&path),
-            Some(PathBuf::from("/home/ana/backup.unytkey"))
-        );
-        assert_eq!(file_name(&path).as_deref(), Some("backup.unytkey"));
-        let file_url = FilePath::Url(tauri::Url::parse("file:///home/ana/backup.unytkey").unwrap());
-        assert_eq!(
-            local_path(&file_url),
-            Some(PathBuf::from("/home/ana/backup.unytkey"))
-        );
     }
 }
