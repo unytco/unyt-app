@@ -340,10 +340,11 @@ build-android build-android-release: build
 
 # Every iOS build is zero arc. The Tauri CLI starts Xcode with a cleared environment, so the values
 # build.rs reads reach the cargo build inside Xcode as cargo config. The first screen installs no
-# hApp, so ci-prepare's stub is enough.
+# hApp, so ci-prepare's stub is enough. yarn 1 drops a `--` and every option before it, so this
+# runs the Tauri CLI itself.
 build-ios-sim: install ci-prepare
 	bash scripts/keep-file.sh src-tauri/gen/schemas/acl-manifests.json \
-		yarn tauri ios build --target aarch64-sim --debug --ci -- --config 'env.HOLOCHAIN_ARC_FACTOR="0"' \
+		node_modules/.bin/tauri ios build --target aarch64-sim --debug --ci -- --config 'env.HOLOCHAIN_ARC_FACTOR="0"' \
 		$(if $(filter-out undefined,$(origin UNYT_JOINING_SERVICE_URL)),--config 'env.UNYT_JOINING_SERVICE_URL="$(UNYT_JOINING_SERVICE_URL)"')
 
 IOS_SIM_OUT ?= target/ios-sim
