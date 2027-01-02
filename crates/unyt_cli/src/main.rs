@@ -98,8 +98,12 @@ async fn main() -> anyhow::Result<()> {
                 )
                 .await?
             }
-            ZomeCommand::Reserver { run_interval_sec } => {
-                actions::zome_call::reserver::reserver(cli.common, run_interval_sec).await?
+            ZomeCommand::Reserver {
+                run_interval_sec,
+                hot_exit_list,
+            } => {
+                actions::zome_call::reserver::reserver(cli.common, run_interval_sec, hot_exit_list)
+                    .await?
             }
             ZomeCommand::CollectFees => {
                 actions::zome_call::collect_fees::collect_fees(cli.common).await?
@@ -135,7 +139,21 @@ async fn main() -> anyhow::Result<()> {
                     actions::zome_call::global::set_unit_recovery(cli.common, agent, window.end())
                         .await?
                 }
+                GlobalCmd::SetAdjustment {
+                    opening_total,
+                    window,
+                } => {
+                    actions::zome_call::global::set_adjustment(
+                        cli.common,
+                        opening_total,
+                        window.end(),
+                    )
+                    .await?
+                }
             },
+            ProgenitorCommand::HotExit { cmd } => {
+                actions::zome_call::hot_exit::hot_exit(cli.common, cmd).await?
+            }
             ProgenitorCommand::Lane { cmd } => match cmd {
                 LaneCmd::List => actions::zome_call::lane::get_all_lane(cli.common).await?,
             },

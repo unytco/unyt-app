@@ -1,4 +1,3 @@
-import { AppClient } from "@holochain/client";
 import type { SlInput } from "@shoelace-style/shoelace";
 import { AsyncResult } from "@tnesh-stack/signals";
 import { css, html } from "lit";
@@ -9,11 +8,15 @@ import { migrationModeService } from "../../../services/migration-mode-service";
 import { TransactionService } from "../../../services/components/transaction-service";
 import { customStyles } from "../../../styles/custom-css";
 import { sharedStyles } from "../../../styles/global-css";
-import { type UnitDetail, getUnytTypeProperties } from "../../../types/lane";
+import type { UnitDetail } from "../../../types/lane";
 import type { LedgerStatus } from "../../../types/transactions";
+import { isDecimalText } from "../../../utils/decimal-text";
 import {
+  addDecimalStrings,
+  compareDecimals,
   extractErrorMessage,
   formatNumberExact,
+  getUnitPrecision,
   truncateHash,
   unitByIndex,
 } from "../../../utils/formatters";
@@ -26,34 +29,37 @@ import {
   isMigrationRequired,
   renderMigrationPausedDialog,
 } from "../shared/migration-paused";
-import type { ReserveSwap } from "../shared/reserve-swap";
+import type { HotExit, ReserveSwap } from "../shared/reserve-swap";
 import "../../error-message";
 
-@customElement("swap-hot-to-hf")
-export class SwapHotToHf extends LiveLitElement {
-  @property({ type: Object }) client!: AppClient;
+const RESERVE_EMPTY = "The HOT Reserve holds no HOT to swap";
+
+const unavailable = (message: string) =>
+  html`<div class="unavailable-message" data-testid="unyt-swap-unavailable">${message}</div>`;
+
+/** A swap in pays HOT for HF, and a swap out pays HF back for HOT. */
+export type SwapDirection = "in" | "out";
+
+@customElement("hot-reserve-swap")
+export class HotReserveSwap extends LiveLitElement {
   @property({ type: Boolean }) isOpen: boolean = false;
   @property({ attribute: false }) swap: ReserveSwap | null = null;
+  @property() direction: SwapDirection = "in";
+  @property({ attribute: false }) exit: HotExit | null = null;
 
-  private transactionService: TransactionService;
+  private transactionService = new TransactionService();
 
   @state() private isSubmitting: boolean = false;
   @state() private toastMessage: [string, string] | null = null;
   @state() private _isConnected: boolean = false;
-  @state() private swapSuccess: boolean = false;
-  @state() private swapCreditSymbol: string = "";
+  @state() private sent: SwapDirection | null = null;
   @state() private _debitAmount: string = "";
   @state() private _warningAccepted: boolean = false;
 
   private _keyboard = new KeyboardSubmitController(this, {
-    isActive: () => this.isOpen && !this.swapSuccess && !this.showWarning,
+    isActive: () => this.isOpen && !this.sent && !this.showWarning,
     onSubmit: e => this.handleSubmit(e),
   });
-
-  constructor() {
-    super();
-    this.transactionService = new TransactionService();
-  }
 
   private get globalUnitsResult(): AsyncResult<UnitDetail[] | unknown> | undefined {
     return this._isConnected ? connectionService.unytStore?.globalUnits.get() : undefined;
@@ -73,20 +79,50 @@ export class SwapHotToHf extends LiveLitElement {
     return null;
   }
 
-  private get debitUnit(): UnitDetail | undefined {
+  /** The unit indexes the person is debited and credited. */
+  private get indexes(): [debit: string, credit: string] | undefined {
     const units = this.swap?.units;
-    return units && unitByIndex(units.debit_unit_index, this.globalUnits);
+    if (!units) return undefined;
+    const { debit_unit_index: debit, credit_unit_index: credit } = units;
+    return (this.sent ?? this.direction) === "out" ? [credit, debit] : [debit, credit];
+  }
+
+  private get debitUnit(): UnitDetail | undefined {
+    const debit = this.indexes?.[0];
+    return debit === undefined ? undefined : unitByIndex(debit, this.globalUnits);
   }
 
   private get creditUnit(): UnitDetail | undefined {
-    const units = this.swap?.units;
-    return units && unitByIndex(units.credit_unit_index, this.globalUnits);
+    const credit = this.indexes?.[1];
+    return credit === undefined ? undefined : unitByIndex(credit, this.globalUnits);
+  }
+
+  private get cap(): string | null {
+    if (this.direction !== "out" || !this.exit) return null;
+    const { allowance, reserve } = this.exit;
+    return compareDecimals(reserve, allowance) < 0 ? reserve : allowance;
+  }
+
+  private get blockedReason(): string | null {
+    if (this.reserveEmpty) return RESERVE_EMPTY;
+    return this.hasBalance ? null : "No balance available to swap";
+  }
+
+  private get reserveEmpty(): boolean {
+    return this.direction === "out" && !!this.exit && compareDecimals(this.exit.reserve, "0") <= 0;
+  }
+
+  private get overCap(): boolean {
+    return this.cap !== null && this.amountAbove(this.cap);
+  }
+
+  private get overCapMessage(): string {
+    const symbol = this.debitUnit?.unit_symbol ?? "";
+    return `More than you can swap now (allowed: ${formatNumberExact(this.cap!)} ${symbol})`;
   }
 
   private unitPrecision(unit: UnitDetail | undefined): number {
-    if (!unit) return 6;
-    const props = getUnytTypeProperties(unit.unit_type);
-    return "precision" in props ? props.precision : 6;
+    return getUnitPrecision(unit) ?? 6;
   }
 
   private get creditAmountDisplay(): string {
@@ -94,31 +130,46 @@ export class SwapHotToHf extends LiveLitElement {
   }
 
   /** Spendable debit: raw balance plus proposed_balance (negative when reserved in proposals). */
-  private get swappableDebitBalanceNum(): number {
-    const debit = this.swap?.units.debit_unit_index;
-    if (!this.ledgerStatus || !debit) return 0;
-    const balance = parseFloat(this.ledgerStatus.balance[debit] || "0");
-    const proposed = parseFloat(this.ledgerStatus.proposed_balance?.[debit] || "0");
-    return Math.max(0, balance + proposed);
+  private get spendable(): string {
+    const debit = this.indexes?.[0];
+    const ledger = this.ledgerStatus;
+    if (!ledger || !debit) return "0";
+    const sum = addDecimalStrings(
+      ledger.balance[debit] || "0",
+      ledger.proposed_balance?.[debit] || "0"
+    );
+    return compareDecimals(sum, "0") < 0 ? "0" : sum;
   }
 
-  private truncateToMaxDecimals(num: number, maxDecimals = 6): string {
-    const str = num.toString();
-    const dot = str.indexOf(".");
-    if (dot === -1) return str;
-    return str.slice(0, dot + 1 + maxDecimals);
+  private get hasBalance(): boolean {
+    return compareDecimals(this.spendable, "0") > 0;
   }
 
-  private get swappableDebitBalanceStr(): string {
-    return this.truncateToMaxDecimals(this.swappableDebitBalanceNum);
+  private get overBalance(): boolean {
+    return this.amountAbove(this.spendable);
+  }
+
+  private amountAbove(limit: string): boolean {
+    return isDecimalText(this._debitAmount) && compareDecimals(this._debitAmount, limit) > 0;
+  }
+
+  private get refusal(): string | null {
+    const symbol = this.debitUnit?.unit_symbol ?? "";
+    if (this.swapUnavailable) return "Swap not activated";
+    if (this.blockedReason) return this.blockedReason;
+    if (!this.amountAbove("0")) return "Enter an amount to swap";
+    if (this.overCap) return this.overCapMessage;
+    if (this.overBalance) return `Amount exceeds available ${symbol} balance`;
+    return null;
   }
 
   /** The warning comes first only where the swap form would show. */
   private get showWarning(): boolean {
     return (
-      !this.swapSuccess &&
+      this.direction !== "out" &&
+      !this.sent &&
       !this.swapUnavailable &&
-      this.swappableDebitBalanceNum > 0 &&
+      this.hasBalance &&
       !this._warningAccepted
     );
   }
@@ -134,9 +185,6 @@ export class SwapHotToHf extends LiveLitElement {
   }
 
   override willUpdate(changedProperties: Map<string, any>) {
-    if (changedProperties.has("client")) {
-      this.transactionService = new TransactionService();
-    }
     if (changedProperties.has("isOpen") && this.isOpen) {
       this.resetForm();
     }
@@ -144,71 +192,47 @@ export class SwapHotToHf extends LiveLitElement {
 
   private resetForm() {
     this.toastMessage = null;
-    this.isSubmitting = false;
-    this.swapSuccess = false;
-    this.swapCreditSymbol = "";
-    this._debitAmount = this.swappableDebitBalanceStr;
+    this.sent = null;
+    const cap = this.cap;
+    const spendable = this.spendable;
+    this._debitAmount = cap !== null && compareDecimals(cap, spendable) < 0 ? cap : spendable;
     this._warningAccepted = false;
   }
 
   private validateForm(): boolean {
-    if (this.swapUnavailable) {
-      this.toastMessage = ["Swap not activated", "Swap not activated"];
-      return false;
-    }
-    if (this.swappableDebitBalanceNum <= 0) {
-      this.toastMessage = [
-        `No ${this.debitUnit?.unit_symbol || "unit"} balance to swap`,
-        `No ${this.debitUnit?.unit_symbol || "unit"} balance to swap`,
-      ];
-      return false;
-    }
-    const debitNum = parseFloat(this._debitAmount);
-    if (!this._debitAmount || isNaN(debitNum) || debitNum <= 0) {
-      this.toastMessage = ["Enter an amount to swap", "Enter an amount to swap"];
-      return false;
-    }
-    if (debitNum > this.swappableDebitBalanceNum) {
-      const symbol = this.debitUnit?.unit_symbol || "unit";
-      this.toastMessage = [
-        `Amount exceeds available ${symbol} balance`,
-        `Amount exceeds available ${symbol} balance`,
-      ];
-      return false;
-    }
-    this.toastMessage = null;
-    return true;
+    const refusal = this.refusal;
+    this.toastMessage = refusal ? [refusal, refusal] : null;
+    return refusal === null;
   }
 
   private async handleSubmit(e: Event) {
     e.preventDefault();
     if (migrationModeService.guardAction()) return;
     if (guardMigrationPaused("swap")) return;
-    if (this.isSubmitting || this.swapSuccess) return;
+    if (this.isSubmitting || this.sent) return;
+    if (!this.validateForm()) return;
     this.isSubmitting = true;
 
-    if (!this.validateForm()) {
-      this.isSubmitting = false;
-      return;
-    }
-
     try {
-      const { reserver, units } = this.swap!;
+      const { reserver } = this.swap!;
+      const [debit, credit] = this.indexes!;
       const swapAmount = this._debitAmount;
+      const direction = this.direction;
       const amountObject: Record<string, string> = {
-        [units.debit_unit_index]: `-${swapAmount}`,
-        [units.credit_unit_index]: swapAmount,
+        [debit]: `-${swapAmount}`,
+        [credit]: swapAmount,
       };
 
       const res = await this.transactionService.createCommitment(amountObject, reserver);
 
       fireAndForget(
-        watchedTransactionsDB.watchItem(res.id, "HOT to HF Swap"),
+        watchedTransactionsDB.watchItem(
+          res.id,
+          direction === "out" ? "HF to HOT Swap" : "HOT to HF Swap"
+        ),
         "watch swap commitment"
       );
-      this.swapCreditSymbol = this.creditUnit?.unit_symbol ?? "";
-      this.swapSuccess = true;
-      this.isSubmitting = false;
+      this.sent = direction;
       this.dispatchEvent(
         new CustomEvent("transaction-created", {
           bubbles: true,
@@ -249,18 +273,38 @@ export class SwapHotToHf extends LiveLitElement {
   private _handleDebitInput(e: CustomEvent) {
     const input = e.target as HTMLInputElement;
     let value = input.value;
-    const numValue = parseFloat(value);
-    if (!isNaN(numValue) && numValue < 0) return;
+    const precision = this.unitPrecision(this.debitUnit);
     const dot = value.indexOf(".");
-    if (dot !== -1 && value.length - dot - 1 > this.unitPrecision(this.debitUnit)) {
-      value = value.slice(0, dot + 1 + this.unitPrecision(this.debitUnit));
+    if (isDecimalText(value) && dot !== -1 && value.length - dot - 1 > precision) {
+      value = value.slice(0, dot + 1 + precision);
       input.value = value;
     }
     this._debitAmount = value;
   }
 
   private get swapUnavailable(): boolean {
-    return !this.swap || !this.debitUnit || !this.creditUnit;
+    return (
+      !this.swap || !this.debitUnit || !this.creditUnit || (this.direction === "out" && !this.exit)
+    );
+  }
+
+  private renderDebitNote(debitSymbol: string) {
+    const available = formatNumberExact(this.spendable);
+    if (this.overCap) {
+      return html`<div class="swap-insufficient-warning" data-testid="unyt-swap-amount-note">
+        ${this.overCapMessage}
+      </div>`;
+    }
+    if (this.overBalance) {
+      return html`<div class="swap-insufficient-warning" data-testid="unyt-swap-amount-note">
+        Insufficient balance (available: ${available} ${debitSymbol})
+      </div>`;
+    }
+    return html`<div class="swap-available-balance" data-testid="unyt-swap-amount-note">
+      ${this.cap === null
+        ? `Available: ${available} ${debitSymbol}`
+        : `Allowed: ${formatNumberExact(this.cap)} ${debitSymbol}`}
+    </div>`;
   }
 
   static override styles = [
@@ -499,12 +543,6 @@ export class SwapHotToHf extends LiveLitElement {
         onClose: () => this._handleDialogClose(),
       });
     }
-    const hasBalance = this.swappableDebitBalanceNum > 0;
-    const debitNum = parseFloat(this._debitAmount);
-    const hasValidAmount =
-      !isNaN(debitNum) && debitNum > 0 && debitNum <= this.swappableDebitBalanceNum;
-    const isReadyForSwap = !this.swapUnavailable && hasBalance && hasValidAmount;
-
     return html`
       <sl-dialog ?open=${this.isOpen} @sl-hide=${this._handleDialogClose}>
         <div slot="label">
@@ -519,24 +557,25 @@ export class SwapHotToHf extends LiveLitElement {
               }}
             ></error-message>`
           : ""}
-        ${this.swapSuccess
+        ${this.sent
           ? html`
-              <div class="success-message">
+              <div class="success-message" data-testid="unyt-swap-sent">
                 <sl-icon library="material" name="check_circle"></sl-icon>
                 <h2>Swap Initiated</h2>
                 <p>
-                  Your HOT has been deducted from your balance and undergoing a secure swap into HF.
-                  Your HF should appear in a few minutes.
+                  ${this.sent === "out"
+                    ? "Your HF has been deducted from your balance and is undergoing a secure swap into HOT. Your HOT should appear in a few minutes."
+                    : "Your HOT has been deducted from your balance and undergoing a secure swap into HF. Your HF should appear in a few minutes."}
                 </p>
               </div>
             `
           : this.swapUnavailable
-            ? html`<div class="unavailable-message">Swap is not currently activated</div>`
-            : !hasBalance
-              ? html`<div class="unavailable-message">No balance available to swap</div>`
+            ? unavailable("Swap is not currently activated")
+            : this.blockedReason
+              ? unavailable(this.blockedReason)
               : this.showWarning
                 ? html`
-                    <div class="modal-notice">
+                    <div class="modal-notice" data-testid="unyt-swap-warning">
                       <sl-icon library="material" name="info"></sl-icon>
                       <p>
                         At this time, we recommend only swapping to HoloFuel if you want to purchase
@@ -545,7 +584,7 @@ export class SwapHotToHf extends LiveLitElement {
                     </div>
                   `
                 : html`
-                    <div class="swap-sections">
+                    <div class="swap-sections" data-testid="unyt-swap-form">
                       <div class="swap-section debit">
                         <div class="swap-section-header">
                           <div class="swap-section-title debit">
@@ -563,6 +602,7 @@ export class SwapHotToHf extends LiveLitElement {
                         </div>
                         <div class="swap-row">
                           <sl-input
+                            data-testid="unyt-swap-amount"
                             type="number"
                             inputmode="decimal"
                             min="0"
@@ -574,15 +614,7 @@ export class SwapHotToHf extends LiveLitElement {
                           ></sl-input>
                           <span class="swap-credit-value">${debitSymbol}</span>
                         </div>
-                        ${debitNum > this.swappableDebitBalanceNum
-                          ? html`<div class="swap-insufficient-warning">
-                              Insufficient balance (available:
-                              ${formatNumberExact(this.swappableDebitBalanceStr)} ${debitSymbol})
-                            </div>`
-                          : html`<div class="swap-available-balance">
-                              Available: ${formatNumberExact(this.swappableDebitBalanceStr)}
-                              ${debitSymbol}
-                            </div>`}
+                        ${this.renderDebitNote(debitSymbol)}
                       </div>
                       <div class="swap-section credit">
                         <div class="swap-section-header">
@@ -605,13 +637,13 @@ export class SwapHotToHf extends LiveLitElement {
                         </div>
                       </div>
                     </div>
-                    <div class="swap-rate-description">
+                    <div class="swap-rate-description" data-testid="unyt-swap-rate">
                       <sl-icon library="material" name="info"></sl-icon>
                       Swapping ${debitSymbol} for ${creditSymbol} at 1:1 rate with the HOT Reserve
                       ${truncateHash(this.swap!.reserver)}
                     </div>
                   `}
-        ${this.swapSuccess
+        ${this.sent
           ? ""
           : this.showWarning
             ? html`
@@ -619,6 +651,7 @@ export class SwapHotToHf extends LiveLitElement {
                   <sl-button
                     variant="primary"
                     class="maintain-capitalization"
+                    data-testid="unyt-swap-continue"
                     @click=${this._acknowledgeWarning}
                   >
                     Okay, got it!
@@ -630,8 +663,9 @@ export class SwapHotToHf extends LiveLitElement {
                   <div style="display: flex; justify-content: flex-end;">
                     <sl-button
                       variant="primary"
+                      data-testid="unyt-swap-submit"
                       ?loading=${this.isSubmitting}
-                      ?disabled=${this.isSubmitting || !isReadyForSwap}
+                      ?disabled=${this.isSubmitting || this.refusal !== null}
                       @click=${this.handleSubmit}
                     >
                       <sl-icon slot="prefix" library="material" name="swap_horiz"></sl-icon>

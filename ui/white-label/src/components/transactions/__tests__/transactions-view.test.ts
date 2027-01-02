@@ -206,15 +206,19 @@ describe("transactions-view: the swap is offered only where it resolves to units
     { index: 1, unit_symbol: "HOT" },
   ];
 
-  function swapButton(swap: unknown): Element | null {
+  function header(swap: unknown, exit: unknown = null) {
     const el = document.createElement("transactions-view") as any;
-    el._reserveSwap = { swap };
+    el._reserveSwap = { swap, exit };
     Object.defineProperty(el, "unytStore", {
       get: () => ({ globalUnits: { get: () => ({ status: "completed", value: UNITS }) } }),
     });
     const container = document.createElement("div");
     render(el.renderHeaderActions(), container);
-    return container.querySelector(".swap-btn");
+    return { el, container };
+  }
+
+  function swapButton(swap: unknown): Element | null {
+    return header(swap).container.querySelector(".swap-btn");
   }
 
   it("hides the swap when the network's swap does not resolve", () => {
@@ -233,6 +237,53 @@ describe("transactions-view: the swap is offered only where it resolves to units
     expect(swapButton({ reserver: "uhCAk_reserver", units })?.textContent).toContain(
       "Swap HF to HOT"
     );
+  });
+
+  describe("the swap back", () => {
+    const SWAP = {
+      reserver: "uhCAk_reserver",
+      units: { debit_unit_index: "1", credit_unit_index: "0" },
+    };
+    const swapOut = (container: HTMLElement) =>
+      container.querySelector<HTMLElement>('[data-testid="unyt-swap-out"]');
+
+    it("is offered only with an allowance, up to that allowance", () => {
+      expect(swapOut(header(SWAP).container)).toBeNull();
+
+      const { container } = header(SWAP, { allowance: "30.5", reserve: "500" });
+
+      expect(swapOut(container)!.textContent!.replace(/\s+/g, " ").trim()).toBe(
+        "Swap HF to HOT Up to 30.5 HF"
+      );
+    });
+
+    it.each([
+      ["unyt-swap-in", "in"],
+      ["unyt-swap-out", "out"],
+    ])("opens the form from %s in that direction", (testid, direction) => {
+      guardActionMock.mockReturnValue(false);
+      const { el, container } = header(SWAP, { allowance: "30.5", reserve: "500" });
+
+      container
+        .querySelector<HTMLElement>(`[data-testid="${testid}"]`)!
+        .dispatchEvent(new MouseEvent("click"));
+
+      expect(el._swapDirection).toBe(direction);
+      expect(el._showSwapModal).toBe(true);
+    });
+
+    it("reads the allowance again once a swap is sent", async () => {
+      const el = document.createElement("transactions-view") as any;
+      const readExitAgain = vi.fn();
+      el._reserveSwap = { readExitAgain };
+      Object.defineProperty(el, "unytStore", { get: () => ({ refreshAfterAction: vi.fn() }) });
+
+      await el._handleTransactionCreated(
+        new CustomEvent("transaction-created", { detail: { modal: "swap" } })
+      );
+
+      expect(readExitAgain).toHaveBeenCalledOnce();
+    });
   });
 });
 

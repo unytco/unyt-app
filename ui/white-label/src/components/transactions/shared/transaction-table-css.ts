@@ -966,6 +966,11 @@ transactionStyles.replaceSync(`
     color: #fff;
   }
 
+  .swap-btn-limit {
+    margin-inline-start: 0.5em;
+    font-weight: var(--sl-font-weight-normal);
+  }
+
   .section-header-outer {
     display: flex;
     justify-content: space-between;

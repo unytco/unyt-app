@@ -699,6 +699,17 @@ export function trimTrailingZeros(numStr: string): string {
   return numStr.replace(/\.?0+$/, "");
 }
 
+/** Compared as exact decimals, not floats, so an amount at the limit of a unit's precision is
+ * never let through or held back by rounding. */
+export function compareDecimals(a: string, b: string): number {
+  const [aWhole = "", aFraction = ""] = a.split(".");
+  const [bWhole = "", bFraction = ""] = b.split(".");
+  const places = Math.max(aFraction.length, bFraction.length);
+  const x = BigInt(aWhole + aFraction.padEnd(places, "0"));
+  const y = BigInt(bWhole + bFraction.padEnd(places, "0"));
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
 /**
  * Precision-safe addition of decimal strings using BigInt scaling.
  * Avoids parseFloat entirely so no IEEE-754 noise is introduced.

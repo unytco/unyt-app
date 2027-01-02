@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { BACKEND_COMMANDS } from "../types/runtime";
 import type { PaginationParams, Transaction } from "../types/transactions";
 import { isDecimalText } from "../utils/decimal-text";
+import { compareDecimals } from "../utils/formatters";
 import { isDetailsVariant } from "../utils/transaction-helpers";
 import { isHoloFuelNetwork } from "../utils/holofuel-network";
 import { isHolochainAgentKey } from "../utils/validation";
@@ -69,17 +70,6 @@ export function offersVoucherRedemption(networkName: string): boolean {
 export function normalizeEmail(email: string): string | null {
   const normalized = email.trim().replace(/[A-Z]/g, letter => letter.toLowerCase());
   return normalized.includes("@") ? normalized : null;
-}
-
-/** Compared as exact decimals, not floats, so an amount at the limit of a unit's precision is
- * never let through or held back by rounding. */
-function compareDecimals(a: string, b: string): number {
-  const [aWhole = "", aFraction = ""] = a.split(".");
-  const [bWhole = "", bFraction = ""] = b.split(".");
-  const places = Math.max(aFraction.length, bFraction.length);
-  const x = BigInt(aWhole + aFraction.padEnd(places, "0"));
-  const y = BigInt(bWhole + bFraction.padEnd(places, "0"));
-  return x < y ? -1 : x > y ? 1 : 0;
 }
 
 /** A decimal more than 0 with no sign, exponent, spaces or leading zeros. */

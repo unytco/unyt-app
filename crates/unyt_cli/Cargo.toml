@@ -23,7 +23,7 @@ holochain_types.workspace = true
 include_dir = { workspace = true }
 itertools.workspace = true
 lair_keystore_api = "0.7.1"
-rave_engine.workspace = true
+rave_engine = { workspace = true, features = ["hot-exit"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rmp-serde.workspace = true
 semver = { workspace = true }
@@ -37,5 +37,6 @@ url = "2.5"
 zfuel.workspace = true
 
 [dev-dependencies]
+rave_engine = { workspace = true, features = ["test-utils"] }
 # Temp conductor-config / passphrase fixtures for the lair-signing tests.
 tempfile = "3"

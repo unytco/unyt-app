@@ -40,7 +40,7 @@ const BASE_UNIT_FEE_TRIGGER: &str = "100";
 
 // The DNA indexes units in creation order: the global definition creates `HF`,
 // then the Holo Hosting lane creates `HOT` as its first unit.
-const HF_INDEX: &str = "0";
+pub(crate) const HF_INDEX: &str = "0";
 const HOT_INDEX: &str = "1";
 
 /// The agent keys, and each special agent's HF amount, that a setup run is
@@ -81,9 +81,9 @@ struct AgreementIds {
 /// therefore `credit_limit_adjustment`.
 /// `role_names_are_the_fields_the_agreements_land_in` holds the whole table against
 /// `build_gd` and the lane builders.
-struct AgreementSpec {
+pub(crate) struct AgreementSpec {
     role: &'static str,
-    template: &'static str,
+    pub(crate) template: &'static str,
 }
 
 const FEE: AgreementSpec = AgreementSpec {
@@ -95,7 +95,7 @@ const CREDIT: AgreementSpec = AgreementSpec {
     template: "__system_credit_limit_computation_holofuel",
 };
 /// The carry-forward map names the global lane's agreements under `lane_default`.
-const GLOBAL_CREDIT_ADJUSTMENT: AgreementSpec = AgreementSpec {
+pub(crate) const GLOBAL_CREDIT_ADJUSTMENT: AgreementSpec = AgreementSpec {
     role: "lane_default.credit_limit_adjustment",
     template: "__system_credit_limit_adjustment",
 };
@@ -456,6 +456,14 @@ struct PreparedAgreements {
     carried: BTreeMap<&'static str, CarriedState>,
 }
 
+pub(crate) fn reserve_hot_for_hf(adjustment: &mut LoadedTemplate) -> Result<()> {
+    fixed_input(
+        &mut adjustment.agreement.input_rules,
+        "reserve_units",
+        json!({ "debit_unit_index": HOT_INDEX, "credit_unit_index": HF_INDEX }),
+    )
+}
+
 impl PreparedAgreements {
     fn prepare(
         keys: &AgentKeys,
@@ -503,11 +511,7 @@ impl PreparedAgreements {
                 .collect::<serde_json::Map<_, _>>()),
         )?;
         let mut global_credit_adjustment = load(&GLOBAL_CREDIT_ADJUSTMENT)?;
-        fixed_input(
-            &mut global_credit_adjustment.agreement.input_rules,
-            "reserve_units",
-            json!({ "debit_unit_index": HOT_INDEX, "credit_unit_index": HF_INDEX }),
-        )?;
+        reserve_hot_for_hf(&mut global_credit_adjustment)?;
         let mut lane_credit_adjustment = load(&LANE_CREDIT_ADJUSTMENT)?;
         authorize_role(
             &mut lane_credit_adjustment.agreement.roles,
@@ -1720,6 +1724,10 @@ mod tests {
         assert_eq!(
             rule(global, "reserve_window_seconds"),
             Some(Instruction::Fixed(json!("10800")))
+        );
+        assert_eq!(
+            rule(global, "opening_credit_limit"),
+            Some(Instruction::Fixed(json!({})))
         );
         assert_eq!(oracle(global), Some(RoleQualification::Authorized(vec![])));
         assert_eq!(global.agreement.executor_rules, ExecutorRules::Any);

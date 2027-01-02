@@ -61,7 +61,7 @@ lifecycle of transactions and agreements they cared about. Key capabilities:
 | Claimable items pipeline | Coupon items from watch list promoted to Action table top | `transactions-view.ts` lines 648-685 |
 | Watched item detail modal | `<watched-item-view>` custom element | `watched-item-view.ts` |
 | Add-to-watch-list checkbox | Toggle in creation modals | `propose-transfer.ts`, `transfer-credits.ts`, `structured-transaction.ts` |
-| Auto-watch (no checkbox) | Certain flows always add to watch | `swap-hot-to-hf.ts`, `transfer-out.ts` |
+| Auto-watch (no checkbox) | Certain flows always add to watch | `hot-reserve-swap.ts`, `transfer-out.ts` |
 | Status rendering | Watch-specific status with envelope overrides | `watched-status.ts`, `shared-status.ts` |
 | Coupon claim/dismiss | Open bridge URL, copy URL, dismiss confirmation | `watched-item-view.ts`, `transactions-view.ts` |
 
@@ -687,7 +687,7 @@ if (addToWatchedItems) {
 // After create: await watchedItemsDB.watchItem(res, "agreement", "A structured transaction I created")
 ```
 
-### `swap-hot-to-hf.ts`
+### `hot-reserve-swap.ts`
 
 ```typescript
 // Always auto-watch (no checkbox):
@@ -850,7 +850,7 @@ These invariants governed the watch list data layer. If rebuilding, preserve the
 | `components/transactions/modals/propose-transfer.ts` | `addToWatchedItems` state, checkbox UI, `watchItem` calls |
 | `components/transactions/modals/transfer-credits.ts` | `addToWatchedItems` state, checkbox UI, `watchItem` call |
 | `components/transactions/modals/structured-transaction.ts` | `addToWatchedItems` state, checkbox UI, `watchItem` call |
-| `components/transactions/modals/swap-hot-to-hf.ts` | `watchItem` auto-watch call |
+| `components/transactions/modals/hot-reserve-swap.ts` | `watchItem` auto-watch call |
 | `components/transactions/modals/transfer-out.ts` | `watchItem` auto-watch call |
 | `components/transactions/shared/shared-render.ts` | `watchItemStatus` parameter from `renderInteractionTypeStageDirection` + `extractBadgeText` |
 | `components/transactions/shared/shared-status.ts` | `renderWatchedStatusWithoutTx` function (~116 lines) |

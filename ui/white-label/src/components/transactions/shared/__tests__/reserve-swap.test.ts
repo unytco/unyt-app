@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getAgreementSimpleMock } = vi.hoisted(() => ({ getAgreementSimpleMock: vi.fn() }));
+const { getAgreementSimpleMock, invokeMock } = vi.hoisted(() => ({
+  getAgreementSimpleMock: vi.fn(),
+  invokeMock: vi.fn(),
+}));
 
 vi.mock("../../../../services/components/agreement/agreement-service", () => ({
   agreementService: { getAgreementSimple: getAgreementSimpleMock },
 }));
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+
 import { SignalWatcher } from "@tnesh-stack/signals";
 import { LitElement } from "lit";
+import { sessionManager } from "../../../../services/client/session-manager";
 import { syncStateService } from "../../../../services/client/sync-state-service";
 import { ReserveSwapController, reserveUnitsOf } from "../reserve-swap";
 
@@ -22,9 +28,15 @@ function adjustment(id: string, units: unknown = HOT_FOR_HF) {
   return { id, input_rules: [{ name: "reserve_units", instruction: { Fixed: units } }] };
 }
 
-function inForce(reserver: string | null, credit_limit_adjustment: string | null, check = 1) {
+function inForce(
+  reserver: string | null,
+  credit_limit_adjustment: string | null,
+  check = 1,
+  phase: "syncing" | "synced" = "synced"
+) {
   syncStateService.state.set({
     ...syncStateService.state.get(),
+    phase,
     lastChecked: check,
     globalDefinition: {
       lane_def: {
@@ -156,5 +168,109 @@ describe("ReserveSwapController", () => {
     expect(getAgreementSimpleMock).toHaveBeenCalledTimes(3);
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]![0]).toContain("uhCkk_unread_cla");
+  });
+});
+
+describe("ReserveSwapController: the HF to HOT swap", () => {
+  const EXIT = { allowance: "30", reserve: "500" };
+
+  function showing(installedAppId: string) {
+    sessionManager.currentAppId.set(installedAppId);
+  }
+
+  beforeEach(() => {
+    (window as any).__TAURI_INTERNALS__ = {};
+    showing("unyt-app-1");
+    invokeMock.mockReset().mockResolvedValue(EXIT);
+  });
+
+  afterEach(() => {
+    delete (window as any).__TAURI_INTERNALS__;
+    showing("");
+  });
+
+  it("offers the allowance the app answers for the network it shows", async () => {
+    inForce("uhCAk_reserver", "uhCkk_cla");
+
+    const el = await mount();
+
+    expect(el.reserveSwap.exit).toEqual(EXIT);
+    expect(invokeMock).toHaveBeenCalledWith("hot_exit_allowance", {
+      installedAppId: "unyt-app-1",
+    });
+  });
+
+  it.each([
+    ["no swap back", null],
+    ["a zero allowance", { allowance: "0", reserve: "500" }],
+  ])("offers none on %s", async (_, answer) => {
+    invokeMock.mockResolvedValue(answer);
+    inForce("uhCAk_reserver", "uhCkk_cla");
+
+    const el = await mount();
+
+    expect(el.reserveSwap.exit).toBeNull();
+  });
+
+  it.each([
+    ["no HOT to HF swap is offered", () => inForce(null, "uhCkk_cla")],
+    [
+      "the UI runs outside the app",
+      () => {
+        delete (window as any).__TAURI_INTERNALS__;
+        inForce("uhCAk_reserver", "uhCkk_cla");
+      },
+    ],
+  ])("asks for no allowance while %s", async (_, define) => {
+    define();
+
+    const el = await mount();
+
+    expect(el.reserveSwap.exit).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("offers none with one warning while the allowance cannot be read", async () => {
+    invokeMock.mockRejectedValue("the chain does not read");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "debug").mockImplementation(() => {});
+    showing("unyt-app-unread");
+    inForce("uhCAk_reserver", "uhCkk_cla");
+    const el = await mount();
+
+    inForce("uhCAk_reserver", "uhCkk_cla", 2);
+    await settle(el);
+
+    expect(el.reserveSwap.exit).toBeNull();
+    expect(invokeMock).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]![0]).toContain("unyt-app-unread");
+  });
+
+  it("reads once while the network syncs, then at each check once it is synced", async () => {
+    inForce("uhCAk_reserver", "uhCkk_cla", 1, "syncing");
+    const el = await mount();
+    inForce("uhCAk_reserver", "uhCkk_cla", 2, "syncing");
+    await settle(el);
+    expect(invokeMock).toHaveBeenCalledOnce();
+
+    inForce("uhCAk_reserver", "uhCkk_cla", 3);
+    await settle(el);
+    expect(invokeMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers nothing after a swap until a read made after it lands", async () => {
+    inForce("uhCAk_reserver", "uhCkk_cla");
+    const el = await mount();
+    let land: (exit: unknown) => void = () => {};
+    invokeMock.mockReturnValue(new Promise(resolve => (land = resolve)));
+
+    el.reserveSwap.readExitAgain();
+    await settle(el);
+    expect(el.reserveSwap.exit).toBeNull();
+
+    land({ allowance: "20", reserve: "490" });
+    await settle(el);
+    expect(el.reserveSwap.exit).toEqual({ allowance: "20", reserve: "490" });
   });
 });

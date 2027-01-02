@@ -5,6 +5,7 @@ mod app_config;
 mod arc_factor;
 mod command_error;
 mod deep_link;
+mod hot_exit;
 mod joining;
 mod keystore_restore;
 mod launch_values;
@@ -53,6 +54,7 @@ pub fn run() {
         runtime::boot::holochain::get_joining_service_url,
         joining::sign_reconnect_timestamp,
         vouchers::sign_voucher_request,
+        hot_exit::hot_exit_allowance,
         joining::install_network_app,
         joining::list_installed_apps,
         joining::uninstall_network_app,

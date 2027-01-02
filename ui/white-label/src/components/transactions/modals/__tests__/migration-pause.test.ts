@@ -35,7 +35,7 @@ const { txServiceMocks, createAgreementMock, voucherClaim, UNITS, storeStub } = 
   const ledger = { balance: { "1": "100" }, proposed_balance: {} };
   return {
     txServiceMocks: {
-      createCommitment: vi.fn(), // swap-hot-to-hf (HOT Reserve counterparty)
+      createCommitment: vi.fn(), // hot-reserve-swap (HOT Reserve counterparty)
       createParkedSpend: vi.fn(), // transfer-out (bridge)
       triggerTransferInRequest: vi.fn(), // transfer-in (bridge)
       createProposal: vi.fn(), // propose-transfer: LOCAL, must never be paused
@@ -119,7 +119,7 @@ vi.mock("../../../../services/components/global-definition-service", () => ({
   },
 }));
 
-import "../swap-hot-to-hf";
+import "../hot-reserve-swap";
 import "../propose-transfer";
 import "../transfer-out";
 import "../transfer-in";
@@ -186,7 +186,7 @@ const voucherSession = {
   reload: vi.fn(),
 };
 
-async function mount(tag: string): Promise<any> {
+async function mount(tag: string, props: object = {}): Promise<any> {
   const el: any = document.createElement(tag);
   el.client = { myPubKey: MY_PUBKEY };
   el.unytStore = storeStub;
@@ -196,6 +196,7 @@ async function mount(tag: string): Promise<any> {
     reserver: "uhCAk_counterparty",
     units: { debit_unit_index: "1", credit_unit_index: "0" },
   };
+  Object.assign(el, props);
   document.body.appendChild(el);
   await el.updateComplete;
   el.isOpen = true;
@@ -214,7 +215,7 @@ const paused = (el: any) => el.shadowRoot.querySelector('[data-testid="unyt-migr
  */
 const MODALS = [
   {
-    tag: "swap-hot-to-hf",
+    tag: "hot-reserve-swap",
     normalMarker: ".modal-notice",
     mutation: txServiceMocks.createCommitment,
     agent: "swap",
@@ -473,10 +474,35 @@ describe("the pause is global — any pending migration, every network", () => {
       everyResponded: true,
       newerBuild: null,
     });
-    const el = await mount("swap-hot-to-hf");
+    const el = await mount("hot-reserve-swap");
 
     expect(paused(el)).toBeTruthy();
     expect(el.shadowRoot.querySelector(".modal-notice")).toBeNull();
+  });
+});
+
+describe("hot-reserve-swap from HF to HOT pauses as the HOT to HF swap does", () => {
+  const SWAP_OUT = { direction: "out", exit: { allowance: "50", reserve: "500" } };
+  const form = (el: any) => el.shadowRoot.querySelector('[data-testid="unyt-swap-amount-note"]');
+
+  beforeEach(() => {
+    vi.spyOn(storeStub.ledger, "get").mockReturnValue({
+      status: "completed",
+      value: [{ balance: { "0": "100" }, proposed_balance: {} }],
+    } as any);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders the paused notice under its own title instead of its form", async () => {
+    requireMigration();
+    const el = await mount("hot-reserve-swap", SWAP_OUT);
+
+    expect(paused(el)).toBeTruthy();
+    expect(el.shadowRoot.textContent).toContain("Swap HF to HOT");
+    expect(form(el)).toBeNull();
   });
 });
 

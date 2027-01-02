@@ -61,7 +61,7 @@ pub fn call_params(
     })
 }
 
-async fn call<O: DeserializeOwned + std::fmt::Debug>(
+pub(crate) async fn call<O: DeserializeOwned + std::fmt::Debug>(
     caller: &impl ZomeCaller,
     cell_id: &CellId,
     fn_name: &str,
